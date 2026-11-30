@@ -288,7 +288,7 @@ def flat_from_frames(frames: list[np.ndarray]) -> np.ndarray:
     lum = smooth.mean(axis=2, keepdims=True) if smooth.ndim == 3 else smooth[..., None]
     if float(np.min(lum)) < 20:
         raise ValueError("The white sheet is too dark or does not fill the image.")
-    gain = np.clip(float(np.percentile(lum, 99)) / lum, 1.0, MAX_FLAT_GAIN).astype(np.float32)
+    gain: np.ndarray = np.clip(float(np.percentile(lum, 99)) / lum, 1.0, MAX_FLAT_GAIN).astype(np.float32)
     return gain
 
 
