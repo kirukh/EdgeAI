@@ -21,7 +21,7 @@ class CameraConfig:
     source: str = "sim"
     width: int = 1280
     height: int = 960
-    fps: int = 20
+    fps: float = 20.0
     # A fixed exposure is essential for reproducible images (see "controlled lighting").
     # 0 = automatic (only useful for first tests).
     exposure_us: int = 4000
@@ -43,6 +43,9 @@ class CameraConfig:
     usb_capture: list[int] | None = None
     usb_format: str = "MJPG"  # "MJPG" or "YUYV" (uncompressed, often only a few fps at full size)
     usb_white_balance_k: int = 4000  # fixed colour temperature in kelvin (with lock_white_balance)
+    # The camera's own sharpening puts bright/dark fringes along edges and shifts the measured edge.
+    # 0 = off (best for measuring), None = leave the camera's setting.
+    usb_sharpness: int | None = 0
     # Mains frequency of the lighting – the camera avoids flicker stripes: 50 (Europe), 60 (America), 0 = off
     power_line_hz: int = 50
     # Scale for reporting dimensions in mm: millimetres per pixel of the working image
@@ -194,6 +197,8 @@ class InspectionConfig:
     # Trigger mode "still": the shots of the resting part are averaged into one low-noise image
     # (teach-in and inspection) instead of being voted on.
     average_still: bool = True
+    # … this many images of the resting part are averaged (noise ÷ √n); more = more exact, slower
+    average_frames: int = 8
 
 
 @dataclass

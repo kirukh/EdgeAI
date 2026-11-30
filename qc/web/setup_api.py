@@ -4,6 +4,8 @@ unlocked setup session."""
 
 from __future__ import annotations
 
+from typing import Any
+
 from flask import Blueprint, abort, jsonify, request, send_file
 from flask.typing import ResponseReturnValue
 
@@ -95,6 +97,23 @@ def trigger_mode() -> ResponseReturnValue:
     """When the picture is taken: while the part passes, or when it rests in the centre."""
     system().set_trigger_mode(str(body().get("mode", "")))
     return ok()
+
+
+@bp.post("/calibration/<action>")
+def calibration(action: str) -> ResponseReturnValue:
+    """Camera calibration step: view (board picture), lens, scale, flat, remove."""
+    d = body()
+    kw: dict[str, Any] = {}
+    if action in ("lens", "scale"):
+        try:
+            kw["square_mm"] = float(d.get("square_mm", 25.0))
+        except (TypeError, ValueError):
+            raise ValueError("Square size must be a number (mm).") from None
+        if not 2.0 <= kw["square_mm"] <= 200.0:
+            raise ValueError("Square size must be between 2 and 200 mm – measure one square of the print.")
+    if action == "remove":
+        kw["what"] = str(d.get("what", "all"))
+    return ok(calibration=system().calibration(action, **kw))
 
 
 @bp.post("/focus")

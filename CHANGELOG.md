@@ -1,5 +1,26 @@
 # Changelog
 
+## 2.6.0 – accuracy before speed: camera calibration, uncompressed full-resolution images (2026-11-30)
+
+- **Camera calibration** (`qc/calibration.py`, setup area → *Camera calibration*), once per camera set-up:
+  - **lens distortion** from ~15 pictures of a printed checkerboard (`api/calibration/board.svg`, A4 at 100 %):
+    every frame is undistorted before anything else. Simulated: a mild webcam distortion (k1 = −0.08) made the
+    measured hole position scatter by 0.8 px over 27 positions in the picture, without distortion 0.01 px; a strong
+    one (k1 = −0.25) is corrected from 26 px to 0.5 px error over the whole picture;
+  - **flat field** from a white sheet: the darker image corners are brightened, edges get the same contrast
+    everywhere (an overexposed sheet lowers the exposure by itself);
+  - **scale** from the board flat on the belt → dimensions and tolerances in mm (`camera.mm_per_px` is set from it).
+  Stored in `data/calibration`; part types remember the calibration they were taught with and a warning asks to
+  teach them in again after a change.
+- USB camera: the camera's own **sharpening is switched off** (`camera.usb_sharpness` 0, default of the C310: 24) –
+  it puts bright/dark fringes along edges; backlight compensation off.
+- Stop-and-go / manual capture: **8 images** of the resting part are averaged instead of 3
+  (`inspection.average_frames`); only the images before the part moves again are used.
+- Preset `config.pi5_usb_c310.json`: **uncompressed YUYV at the full 1280 × 960** (7.5 fps – enough for the
+  stop-and-go and manual modes; MJPG compression blurs edges in 8 × 8 blocks), working width 1280, no digital zoom
+  (it would only enlarge pixels). About 3.5 × the computing time of 640 px (≈ 0.1 s per image on a Pi 5).
+- `camera.fps` may be a fraction (7.5).
+
 ## 2.5.1 – everything in English (2026-11-20)
 
 - LCD texts are English by default: `Part <n>` / `OK` / `NOT OK` / `No part` / `Ready` / `Stopped` (still

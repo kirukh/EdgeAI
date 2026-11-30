@@ -1,31 +1,32 @@
 {
   "camera": {
     "source": "usb:0",
-    "width": 960,
-    "height": 720,
+    "width": 1280,
+    "height": 960,
     "usb_capture": [
       1280,
       960
     ],
-    "usb_format": "MJPG",
-    "fps": 30,
+    "usb_format": "YUYV",
+    "fps": 7.5,
     "exposure_us": 10000,
     "analogue_gain": 1.0,
     "lock_white_balance": true,
     "usb_white_balance_k": 4000,
-    "power_line_hz": 50
+    "power_line_hz": 50,
+    "usb_sharpness": 0
   },
   "localization": {
-    "work_width": 960,
+    "work_width": 1280,
     "rotation_search": "full"
   },
   "trigger": {
     "detect_width": 320,
     "mode": "still",
-    "still_frames": 4
+    "still_frames": 3
   },
   "autosetup": {
-    "max_zoom": 2.0,
+    "max_zoom": 1.0,
     "max_exposure_us": 20000,
     "min_gain": 0.25,
     "flicker_free_hz": 50
@@ -40,5 +41,8 @@
     "enabled": true,
     "lcd_address": "0x3e",
     "rgb_address": "0x30"
+  },
+  "inspection": {
+    "average_frames": 8
   }
 }

@@ -88,6 +88,7 @@ function render(s) {
     + ` · zoom ${cst.zoom}× · belt axis ${cst.axis}` + (cst.auto ? " (automatic camera profile of this part)" : "");
   if (document.activeElement !== $("beltAxis")) $("beltAxis").value = cst.axis || "x";
   if (document.activeElement !== $("trigMode")) $("trigMode").value = s.trigger_mode || "pass";
+  renderCalib(s.calibration);
   for (const id of ["beltAxis", "trigMode"]) {
     $(id).disabled = s.mode !== "idle";
     $(id).title = s.mode !== "idle" ? "Stop the inspection / teach-in first" : "";
@@ -234,6 +235,30 @@ $("models").addEventListener("click", async (e) => {
     await api(`api/models/${slug}`, "DELETE"); lastModelsKey = "";
   }
 });
+
+// ---------------------------------------------------------------- camera calibration
+function renderCalib(c) {
+  if (!c) return;
+  $("calSupport").textContent = c.supported ? "" : "(only for USB cameras)";
+  for (const id of ["calView", "calLensBtn", "calScaleBtn", "calFlatBtn", "calRemove"]) $(id).disabled = !c.supported;
+  $("calLens").textContent = c.lens ? `corrected – error ${c.lens.rms_px.toFixed(2)} px (${c.lens.views} pictures)` : "not corrected";
+  $("calFlat").textContent = c.flat ? "recorded" : "not recorded";
+  $("calScale").textContent = c.mm_per_px ? `${c.mm_per_px.toFixed(4)} mm per camera pixel` : "not measured (dimensions in px)";
+  const v = c.session;
+  $("calViews").textContent = v.views ? `${v.views} picture(s), at least ${v.needed} – picture area covered ${Math.round(v.coverage * 100)} %` : "";
+  $("calLensBtn").disabled = !c.supported || v.views < v.needed;
+}
+async function calib(action, extra = {}) {
+  const square = +$("calSquare").value;
+  const r = await api(`api/calibration/${action}`, "POST", { square_mm: square, ...extra });
+  renderCalib(r.calibration);
+  return r;
+}
+$("calView").onclick = () => calib("view").then(() => toast("Board found – next position", "ok"));
+$("calLensBtn").onclick = () => calib("lens").then((r) => toast(`Lens corrected (error ${r.calibration.lens.rms_px.toFixed(2)} px)`, "ok"));
+$("calScaleBtn").onclick = () => calib("scale").then((r) => toast(`Scale: ${r.calibration.mm_per_px.toFixed(4)} mm/px`, "ok"));
+$("calFlatBtn").onclick = () => calib("flat").then(() => toast("Flat field recorded", "ok"));
+$("calRemove").onclick = () => confirm("Remove the whole camera calibration?") && calib("remove", { what: "all" });
 
 // ---------------------------------------------------------------- actions
 $("btnCapture").onclick = () => api("api/capture", "POST");

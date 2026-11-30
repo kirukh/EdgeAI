@@ -757,6 +757,13 @@ def test_usb_camera_settings_for_the_c310():
         assert v4l2.last("auto_exposure") == 1 and v4l2.last("exposure_dynamic_framerate") == 0
         assert v4l2.last("exposure_time_absolute") == 20 and v4l2.last("gain") == 64  # 2 ms, gain ×1
         assert v4l2.last("white_balance_automatic") == 0 and v4l2.last("white_balance_temperature") == 4000
+        assert v4l2.last("sharpness") == 0 and v4l2.last("backlight_compensation") == 0  # no edge fringes
+        assert cam.read() is not None  # first frame grabbed
+        raw = cam.raw()
+        assert raw is not None and raw.shape == (960, 1280, 3)  # full frame for the calibration
+        cam.correction = type("Flip", (), {"apply": staticmethod(lambda f: f[:, ::-1])})()
+        assert cam.read()[5, 0, 0] == 159  # the correction runs before the zoom/scaling (column 1279 // 8)
+        cam.correction = None
         cam.set_exposure(15000, 2.0)
         assert v4l2.last("exposure_time_absolute") == 150 and v4l2.last("gain") == 128
         cam.set_exposure(5_000_000, 9.0)  # clamped to the camera's ranges

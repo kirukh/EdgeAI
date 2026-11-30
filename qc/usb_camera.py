@@ -49,6 +49,8 @@ ALIASES: dict[str, tuple[str, ...]] = {
     "wb_temp": ("white_balance_temperature",),
     "power_line": ("power_line_frequency",),
     "focus_auto": ("focus_automatic_continuous", "focus_auto"),
+    "sharpness": ("sharpness",),
+    "backlight": ("backlight_compensation",),
 }
 _CTRL = re.compile(r"^\s*(\w+)\s+0x[0-9a-fA-F]+\s+\((\w+)\)\s*:\s*(.*)$")
 
@@ -195,6 +197,7 @@ class USBCameraSource(CameraSource):
         self.ctl = controls(self.path) if self.is_device else None
         self.can_control = bool(self.ctl and self.ctl.has("exposure"))
         self.crop: tuple[float, ...] = FULL
+        self.correction: Any = None  # FrameCorrection (calibration.py): flat field + lens, before the zoom
         self.exposure: tuple[int, float] | None = None
         self._setup_controls()
         self.info = self._describe()
@@ -220,6 +223,9 @@ class USBCameraSource(CameraSource):
             return
         ctl.set("power_line", POWER_LINE.get(cfg.power_line_hz, 1))  # no flicker stripes under mains lighting
         ctl.set("focus_auto", 0)  # never refocus between parts
+        ctl.set("backlight", 0)  # no automatic brightening of dark image regions
+        if cfg.usb_sharpness is not None:
+            ctl.set("sharpness", cfg.usb_sharpness)  # no edge fringes from the camera's sharpening
         if cfg.exposure_us > 0:
             self.set_exposure(cfg.exposure_us, cfg.analogue_gain)
         if cfg.lock_white_balance and ctl.has("wb_temp"):
@@ -264,7 +270,15 @@ class USBCameraSource(CameraSource):
                 return None
             frame, t, self._taken = self._frame, self._t_frame, self._seq
         self.last_age_s = max(0.0, time.monotonic() - t)
+        if self.correction is not None:
+            frame = self.correction.apply(frame)
         return self._output(frame)
+
+    def raw(self) -> np.ndarray | None:
+        """The newest frame exactly as the camera delivered it (full size, no correction, no zoom) –
+        for the camera calibration."""
+        with self._cv:
+            return None if self._frame is None else self._frame.copy()
 
     def _output(self, frame: np.ndarray) -> np.ndarray:
         """Software zoom (crop) and scaling to ``width × height``."""

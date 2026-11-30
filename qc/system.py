@@ -27,7 +27,9 @@ import queue
 import threading
 import time
 from collections import deque
+from collections.abc import Callable
 from datetime import datetime
+from pathlib import Path
 from typing import Any
 
 import cv2
@@ -35,12 +37,13 @@ import numpy as np
 
 from . import archive as qa
 from .alignment import resize_to_width
+from .calibration import Calibrator
 from .camera import CameraSource, FolderSource, SimulatorSource
 from .camera_setup import CameraSetup
 from .config import AppConfig
 from .drift import DriftMonitor
 from .improvement import ModelImprovement
-from .inspection import inspect_part, merge_still
+from .inspection import inspect_part, merge_still, resting
 from .lcd import PartDisplay
 from .model import MIN_REFERENCES, QCModel
 from .model_store import ModelStore
@@ -72,6 +75,7 @@ NOTICE_SKIPPED = "{n} part(s) could not be inspected because the system could no
 PREVIEW_LABEL = {
     "idle": "READY",
     "camera_setup": "ADJUSTING CAMERA",
+    "calibrating": "CALIBRATING",
     "learning": "LEARNING",
     "training": "TRAINING ...",
     "inspecting": "INSPECTION ACTIVE",
@@ -117,6 +121,12 @@ class QCSystem:
             else f'LCD display: off – switch it on in {cfg.path or "config.json"}:  "lcd": {{"enabled": true}}',
         )
         self.lcd.ready(self.part_count)
+        self.calib = Calibrator(
+            camera, Path(cfg.storage.models_dir).parent / "calibration", self.log, self._wait_frames, self._calibrated
+        )
+        self._calibrated()
+        if self.calib.supported:
+            self.log("info", self.calib.correction.describe())
         for section in cfg.ignored:
             self.log("warn", f"config.json: section “{section}” belongs to the full version and is ignored.")
         if getattr(camera, "info", ""):
@@ -126,6 +136,34 @@ class QCSystem:
             f"System started – camera: {camera.name}"
             + (f", {cfg.camera.mm_per_px} mm/px" if cfg.camera.mm_per_px else ""),
         )
+
+    def _calibrated(self) -> None:
+        """The camera calibration changed: scale of the working image from the measured scale."""
+        mm = self.calib.correction.mm_per_px
+        if mm:
+            raw = getattr(self.camera, "raw", lambda: None)()
+            capture_w = raw.shape[1] if raw is not None else self.cfg.camera.width
+            self.cfg.camera.mm_per_px = mm * capture_w / self.cfg.localization.work_width
+
+    def calibration(self, action: str, **kw: Any) -> dict[str, Any]:
+        """Setup area: a step of the camera calibration (only while nothing else runs)."""
+        steps: dict[str, Callable[..., dict[str, Any]]] = {
+            "view": self.calib.capture_view,
+            "lens": self.calib.compute_lens,
+            "scale": self.calib.measure_scale,
+            "flat": self.calib.flat_field,
+            "remove": self.calib.remove,
+        }
+        if action not in steps:
+            raise ValueError(f"Unknown calibration step '{action}'.")
+        with self.lock:
+            self._require_idle()
+            self.mode = "calibrating"
+        try:
+            return steps[action](**kw)
+        finally:
+            with self.lock:
+                self.mode = "idle"
 
     def _require_idle(self) -> None:
         """Mode changes and settings that affect the camera only from idle (call under the lock)."""
@@ -245,7 +283,7 @@ class QCSystem:
         if self.camera.continuous and (self.mode == "inspecting" or averaging):
             self._burst = {
                 "shots": [frame],
-                "n": self.shots_per_part,
+                "n": max(2, self.cfg.inspection.average_frames) if averaging else self.shots_per_part,
                 "pos": [self.trigger.position],
                 "avg": averaging,
                 "manual": manual,
@@ -260,7 +298,8 @@ class QCSystem:
         if self.trigger.part_complete and len(b["shots"]) < b["n"]:
             b["shots"].append(frame)
             b["pos"].append(self.trigger.position)
-        if len(b["shots"]) >= b["n"] or not self.trigger.part_complete:
+        moved = b["avg"] and resting(b["pos"], STILL_TOLERANCE) < len(b["pos"])  # stop averaging once it moves
+        if len(b["shots"]) >= b["n"] or not self.trigger.part_complete or moved:
             self._burst = None
             shots = merge_still(b["shots"], b["pos"], STILL_TOLERANCE) if b["avg"] else b["shots"]
             self._submit(shots, b["manual"])
@@ -489,6 +528,7 @@ class QCSystem:
                 prof["edge_width_px"] = round(edge, 2)
                 prof["sharp"] = edge <= self.cfg.autosetup.edge_limit(self.cfg.localization.work_width)
             model.camera_profile = prof
+            model.calibration = self.calib.correction.stamp
             # a new teach-in starts fresh (no accepted parts of the old version); the old one can be restored
             self.models.save(model, keep_previous=True, keep_side_data=False)
         except Exception as e:
@@ -560,6 +600,12 @@ class QCSystem:
         self.drift.reset(model.baseline if model else None)
         if model is not None:
             self.cam.apply(model.camera_profile)
+            if self.calib.supported and model.calibration != self.calib.correction.stamp:
+                self.log(
+                    "warn",
+                    f"“{model.name}” was taught with another camera calibration – teach it in again "
+                    "(otherwise the images do not match and parts are rated wrongly).",
+                )
 
     def select_model(self, slug: str) -> None:
         """Makes a saved part type the active one (camera profile included)."""
@@ -697,6 +743,7 @@ class QCSystem:
                 "path_pending": self.cam.path is not None,
             },
             "camera_setup": self.cam.status,
+            "calibration": self.calib.state(),
             "camera_controls": self.cam.controllable,
             "camera_state": {**self.cam.state(), "auto": bool(m and (m.camera_profile or {}).get("auto"))},
             "mm_per_px": self.mm_per_px,

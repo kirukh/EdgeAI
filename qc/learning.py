@@ -132,6 +132,7 @@ def update_model(model: QCModel, store: LearningStore) -> tuple[QCModel | None, 
     accepted = [*model.accepted, *range(len(refs), len(frames))]
     cand = QCModel.train(model.name, frames, model.loc_cfg, model.method_cfg, model.mm_per_px, accepted=accepted)
     cand.created, cand.sensitivity, cand.camera_profile = model.created, dict(model.sensitivity), model.camera_profile
+    cand.calibration = model.calibration
     report.accepted_parts, report.references, report.used = len(pending), cand.n_samples, [s for s, _, _ in pending]
 
     # Release check: a defective part that the current model detects must still be detected.

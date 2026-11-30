@@ -201,6 +201,31 @@
           turn past the maximum and back until it shows ≈ 100 %. Then fix the lens (drop of glue / lock ring) and teach in again.</p>
       </section>
 
+      <section class="card" id="calCard">
+        <h2>Camera calibration</h2>
+        <p class="hint" style="margin-top:0">Makes measurements exact everywhere in the picture: corrects the lens distortion
+          and the darker image corners, and measures the scale in mm. Once per camera set-up – afterwards teach the part
+          types in again. <span id="calSupport"></span></p>
+        <div class="kv"><span>Lens</span><span id="calLens">–</span></div>
+        <div class="kv"><span>Flat field</span><span id="calFlat">–</span></div>
+        <div class="kv"><span>Scale</span><span id="calScale">–</span></div>
+        <ol class="hint" style="padding-left:18px">
+          <li><a href="api/calibration/board.svg" download>Download the checkerboard</a>, print it at <b>100 %</b> (actual size),
+            glue it flat onto cardboard and measure one square:
+            <input type="number" id="calSquare" value="25" min="2" max="200" step="0.1" style="width:70px"> mm</li>
+          <li><b>Lens:</b> hold the board under the camera – completely visible, each picture in another place and tilted
+            a little (corners, edges, middle) – and press <i>Board picture</i>.
+            <span id="calViews"></span>
+            <div class="row" style="margin-top:6px"><button class="primary" id="calView">Board picture</button>
+              <button id="calLensBtn">Compute lens correction</button></div></li>
+          <li><b>Scale:</b> lay the board <b>flat on the belt</b> where the parts lie, then
+            <button id="calScaleBtn">Measure scale</button></li>
+          <li><b>Flat field:</b> lay a sheet of <b>white paper</b> that fills the whole picture, then
+            <button id="calFlatBtn">Record flat field</button></li>
+        </ol>
+        <div class="row"><button class="small" id="calRemove">Remove calibration</button></div>
+      </section>
+
       <section class="card">
         <h2>Image quality / drift</h2>
         <p class="hint" style="margin-top:0">Median of the last parts compared with the learning phase.</p>

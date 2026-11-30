@@ -18,18 +18,29 @@ import numpy as np
 from .model import InspectionResult, QCModel
 
 
+def resting(positions: Sequence[tuple[float, float]], tolerance: float) -> int:
+    """How many of the first shots show the part at the place of the first one (within ``tolerance``,
+    a fraction of the image size)."""
+    p = np.asarray(positions, np.float64)
+    if len(p) == 0:
+        return 0
+    moved = np.max(np.abs(p - p[0]), axis=1) >= tolerance
+    return int(np.argmax(moved)) if moved.any() else len(p)
+
+
 def merge_still(
     shots: list[np.ndarray], positions: Sequence[tuple[float, float]], tolerance: float
 ) -> list[np.ndarray]:
     """Shots of a resting part → one averaged image (noise ÷ √n). ``positions`` = part centre in
-    every shot as a fraction of the image size; if the part moved more than ``tolerance`` between
-    the shots they are returned unchanged (they are then voted on as usual)."""
+    every shot as a fraction of the image size. Only the shots up to the first movement are averaged
+    (the part may start moving again); if the part moved already in the second shot the shots are
+    returned unchanged (they are then voted on as usual)."""
     if len(shots) < 2 or len(positions) != len(shots):
         return shots
-    p = np.asarray(positions, np.float64)
-    if float(np.max(p.max(axis=0) - p.min(axis=0))) >= tolerance:
+    n = resting(positions, tolerance)
+    if n < 2:
         return shots
-    mean = np.mean(np.stack(shots).astype(np.float32), axis=0)
+    mean = np.mean(np.stack(shots[:n]).astype(np.float32), axis=0)
     return [np.clip(np.rint(mean), 0, 255).astype(np.uint8)]
 
 

@@ -282,6 +282,7 @@ class QCModel:
         # Camera settings found by the automatic camera setup (exposure, gain, white balance,
         # focus, zoom/crop, belt axis) – applied when the model is selected.
         self.camera_profile: dict[str, Any] | None = None
+        self.calibration = ""  # stamp of the camera calibration the references were taken with ("" = none)
         self._ref_frames: list[np.ndarray] | None = None
         self._refs_dir: Path | None = None
         self._legacy = False  # loaded from the full version's folder layout
@@ -508,6 +509,7 @@ class QCModel:
             "baseline": self.baseline,
             "sensitivity": self.sensitivity,
             "camera_profile": self.camera_profile,
+            "calibration": self.calibration,
             "accepted": self.accepted,
             "version": self.version,
             "history": self.history,
@@ -544,6 +546,7 @@ class QCModel:
         model.sensitivity.update(extra.get("sensitivity") or meta.get("sensitivity") or {})
         model.camera_profile = extra.get("camera_profile", meta.get("camera_profile"))
         model.accepted = list(meta.get("accepted", []))
+        model.calibration = str(meta.get("calibration", ""))
         model.version = int(meta.get("version", 1))
         model.history = list(meta.get("history", []))
         with np.load(folder / "arrays.npz") as npz:

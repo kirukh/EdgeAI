@@ -79,6 +79,18 @@ def status() -> ResponseReturnValue:
     return jsonify(system().status())
 
 
+@bp.get("/api/calibration/board.svg")
+def calibration_board() -> ResponseReturnValue:
+    """Printable checkerboard for the camera calibration (A4 landscape, real millimetres)."""
+    from ..calibration import board_svg
+
+    return Response(
+        board_svg(),
+        mimetype="image/svg+xml",
+        headers={"Content-Disposition": "attachment; filename=calibration_board.svg"},
+    )
+
+
 @bp.get("/api/options")
 def options() -> ResponseReturnValue:
     """Method names and decision levels for the UI."""

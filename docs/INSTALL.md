@@ -62,8 +62,10 @@ bash deploy/install.sh --no-autostart          # Camera Module on the camera con
 `unknown option --usb`: the folder holds an older version – `git checkout claude/dazzling-rubin-ww9wch` (section 2).
 
 **USB camera:** `--usb` installs the camera tools `v4l-utils` instead of `picamera2` and uses the preset
-`config.pi5_usb_c310.json` (camera `usb:0`, recording 1280 × 960 MJPG, working size 960 × 720, 50 Hz, fixed white
-balance, flicker-free exposure, stop-and-go capture mode, LCD display on). Which number the camera has is shown by
+`config.pi5_usb_c310.json` (camera `usb:0`, uncompressed YUYV at the full 1280 × 960 with 7.5 fps, camera
+sharpening off, 50 Hz, fixed white balance, flicker-free exposure, stop-and-go capture mode with 8 averaged images,
+LCD display on). Accuracy before speed: for a continuous belt choose MJPG and 30 fps instead
+(`"usb_format": "MJPG", "fps": 30`). Which number the camera has is shown by
 `v4l2-ctl --list-devices` (entry *UVC Camera*, `/dev/video0` → `usb:0`); enter another number in `config.json`
 under `"camera": {"source": …}`.
 
@@ -94,7 +96,7 @@ What the script does – and why:
 | 2 | creates `.venv` with `--system-site-packages` | an environment of its own (no sudo needed) that still sees the system's camera library |
 | 3 | installs missing packages into `.venv` – ready-made packages only, **NumPy stays the system's** | `picamera2` is built for the system NumPy (Trixie 2.x, Bookworm 1.x); another major version would break the camera. No hours of compiling on the Pi |
 | 4 | `config.json` from the preset for the camera, asks for the PIN | matching camera settings |
-| 5 | autostart – skipped with `--no-autostart` | see section 9 |
+| 5 | autostart – skipped with `--no-autostart` | see section 10 |
 
 The script may run again at any time (e.g. after an update); it only does what is still missing. An existing
 `config.json` is left unchanged.
@@ -115,7 +117,23 @@ or off and change the texts in `config.json`:
 "lcd": { "enabled": true, "result_seconds": 5, "ok_text": "OK", "nok_text": "NOT OK" }
 ```
 
-## 5. Start
+## 5. Camera calibration (recommended, once per camera set-up)
+
+Makes measurements exact everywhere in the picture. In the web UI: 🔒 *Setup* → tab *Setup* → *Camera calibration*.
+
+1. **Download the checkerboard**, print it at **100 %** ("actual size", not "fit to page"), glue it flat onto
+   cardboard and measure one square with a ruler – enter the value (normally 25 mm).
+2. **Lens:** hold the board under the camera, completely visible, and press *Board picture* – 15 times or more,
+   each time in another place (all four corners, the edges, the middle) and slightly tilted. The page shows how much
+   of the picture is covered; aim for 80 % or more. Then *Compute lens correction* (the error should be below 0.5 px).
+3. **Scale:** lay the board **flat on the belt** where the parts lie → *Measure scale*. From now on dimensions are
+   shown in mm.
+4. **Flat field:** lay a sheet of **white paper** that fills the whole picture → *Record flat field*.
+5. **Teach the part types in again** – they were taught with uncorrected images.
+
+Repeat the calibration when the camera is moved, its height changes or the lamp is changed (flat field only).
+
+## 6. Start
 
 ```bash
 cd ~/EdgeAI
@@ -130,7 +148,7 @@ In the browser of a **laptop, tablet or phone** (or on the Pi itself):
 http://<IP of the Pi>:8000
 ```
 
-## 6. First set-up at the machine
+## 7. First set-up at the machine
 
 1. **Mount the camera:** vertically above the belt, fixed distance, even light, shield stray light. A matt, dark
    belt under bright metal parts is best. The Logitech C310 has a fixed focus – it is sharp from about 40 cm.
@@ -147,7 +165,7 @@ http://<IP of the Pi>:8000
    by itself.
 5. **Inspect:** *▶ Start inspection*.
 
-## 7. Check that it works
+## 8. Check that it works
 
 ```bash
 # stop the server with Ctrl+C first – only one program can use the camera at a time
@@ -155,7 +173,7 @@ http://<IP of the Pi>:8000
 ```
 Then run a few known good and defective parts and compare the results.
 
-## 8. In operation
+## 9. In operation
 
 | Situation | What to do |
 |---|---|
@@ -166,7 +184,7 @@ Then run a few known good and defective parts and compare the results.
 
 When the update starts automatically: `config.json` → `"learning": {"update_after": 5}` (0 = only with the button).
 
-## 9. Autostart (optional, later)
+## 10. Autostart (optional, later)
 
 ```bash
 cd ~/EdgeAI
@@ -183,7 +201,7 @@ logged in – with desktop auto-login that is at boot), as a last resort `cronta
 
 The log is always also written to `~/EdgeAI/data/logs/qc.log`.
 
-## 10. Update to a new version
+## 11. Update to a new version
 
 ```bash
 systemctl --user stop qc 2>/dev/null; sudo systemctl stop qc 2>/dev/null   # only if the autostart is running
@@ -196,7 +214,7 @@ A new setting of the preset (e.g. the LCD) is not copied into an existing `confi
 
 **Never delete the folder `~/EdgeAI/data`** – it holds the taught part types (`data/models`) and the results.
 
-## 11. Troubleshooting
+## 12. Troubleshooting
 
 | Message / problem | Cause and fix |
 |---|---|
@@ -213,6 +231,8 @@ A new setting of the preset (e.g. the LCD) is not copied into an existing `confi
 | Page does not load | Same network? Check the IP with `hostname -I`; port 8000 |
 | LCD shows old text / stays dark | Terminal at start: `LCD display: off` → `"lcd": {"enabled": true}` in `config.json`; `LCD display not reachable` → cable, I²C on, `i2cdetect -y 1` |
 | PIN forgotten | In `~/EdgeAI/config.json` under `"setup_pin"` |
+| "… was taught with another camera calibration" | Teach the part type in again (section 5) |
+| *Board picture*: "Checkerboard not found" | Whole board in the picture, sharp, no reflections; printed board flat |
 | "The image is getting blurry" | Clean the lens, check the focus (Camera Module) or the distance (C310), teach the part in again |
 
 ## Appendix: installation by hand (without the script)
