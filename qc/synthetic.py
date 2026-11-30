@@ -92,7 +92,7 @@ def _random_inside(
 
 DEFECTS = ["missing", "blind", "position", "diameter", "extra", "scratch", "stain", "corner"]
 # Edge defects of milled/deburred parts (not part of the random defects of the simulator)
-EDGE_DEFECTS = ["radius", "rough_edge", "chamfer"]
+EDGE_DEFECTS = ["radius", "rough_edge", "chamfer", "hole_burr"]
 
 DEFECT_LABELS = {
     "missing": "Hole missing",
@@ -106,6 +106,7 @@ DEFECT_LABELS = {
     "radius": "Wrong corner radius",
     "rough_edge": "Rough milled edge",
     "chamfer": "Deburred too deep",
+    "hole_burr": "Burr in a hole",
 }
 
 
@@ -128,6 +129,7 @@ class PartInstance:
     # defects of the edge: rough stretch {"corner": i, "amp": px} / deeper chamfer {"x", "y", "radius", "width"}
     rough_edge: dict[str, Any] | None = None
     chamfer_defect: dict[str, Any] | None = None
+    burrs: list[dict[str, Any]] = field(default_factory=list)  # material left standing into a hole
 
 
 def _edge_defect(part: PartInstance, defect: str, rng: np.random.Generator) -> None:
@@ -147,6 +149,12 @@ def _edge_defect(part: PartInstance, defect: str, rng: np.random.Generator) -> N
             "radius": float(rng.uniform(40, 60)),
             "width": part.chamfer + float(rng.uniform(4, 6)),
         }
+    elif defect == "hole_burr":  # a burr at the rim of a drilled hole, ~3 px into the hole
+        h = part.holes[int(rng.integers(len(part.holes)))]
+        r = h.get("r", min(h.get("w", 20), h.get("h", 20)) / 2)
+        ang, size = rng.uniform(0, 2 * math.pi), float(rng.uniform(3.5, 4.5))
+        d = r + size - float(rng.uniform(2.8, 3.4))  # how far the burr reaches into the hole
+        part.burrs.append({"x": h["x"] + d * math.cos(ang), "y": h["y"] + d * math.sin(ang), "r": size})
 
 
 def make_part(type_name: str = "A", defect: str | None = None, rng: np.random.Generator | None = None) -> PartInstance:
@@ -273,7 +281,7 @@ def render_layers(part: PartInstance, lighting: str, scale: float = 1.0) -> Laye
     W, H = int(2 * ext[0] + 2 * pad), int(2 * ext[1] + 2 * pad)
     cx, cy = W / 2, H / 2
     rng = np.random.default_rng(part.texture_seed)
-    plain = not (any(part.corner_radii) or part.rough_edge)
+    plain = not (any(part.corner_radii) or part.rough_edge)  # (burrs are drawn into the holes below)
     poly = part.outline if plain else edge_polygon(part, np.random.default_rng(part.texture_seed + 1))
 
     alpha: np.ndarray = np.zeros((H, W), np.float32)
@@ -289,6 +297,8 @@ def render_layers(part: PartInstance, lighting: str, scale: float = 1.0) -> Laye
         cv2.fillPoly(alpha, [np.array([a, out, b]).round().astype(np.int32)], 0.0)
     for h in part.holes:
         _draw_hole(alpha, h, cx, cy, 0.0)
+    for b in part.burrs:
+        _draw_hole(alpha, {"shape": "circle", **b}, cx, cy, 1.0)
 
     if lighting == "front":
         base = np.array([182, 178, 172], np.float32)  # BGR, slightly bluish metal

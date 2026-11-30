@@ -89,6 +89,10 @@ class LocalizationConfig:
     # through holes; keep False if the mirrored part counts as a different part.
     allow_mirror: bool = False
     work_width: int = 640  # internal working resolution (width)
+    # Uneven light (one side of the part brighter): part and background brightness are estimated
+    # locally (smoothed over a sixth of the part size) instead of once for the whole part, so edges
+    # are found at the same place everywhere. Models taught before keep the global normalisation.
+    shading_correction: bool = True
 
 
 @dataclass
@@ -224,6 +228,7 @@ class DriftConfig:
     background_tol: float = 20.0  # grey levels (ambient light, dirty belt/backlight)
     area_tol: float = 0.03  # ±3 % part area (camera distance/zoom changed)
     sharpness_tol: float = 0.25  # −25 % edge steepness (focus, motion blur)
+    clipped_tol: float = 1.0  # % of the part overexposed more than in the learning phase (reflections)
 
 
 @dataclass

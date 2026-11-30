@@ -1,5 +1,26 @@
 # Changelog
 
+## 2.7.0 – exact edges and holes under real light (2026-11-30)
+
+Measured with simulated parts; every change is kept only where it measurably helps.
+
+- **Uneven light:** part and background brightness are estimated **locally** (smoothed over a sixth of the part
+  size, robust against scratches and reflections) instead of once per part (`localization.shading_correction`).
+  With 30 % more light on one side, the hole position scattered by 0.16 px over 24 placements – now 0.009 px
+  (without gradient 0.01 px); the worst edge deviation of a good part 0.13 → 0.03 px; scratches under uneven light
+  45 → 80 % detected (part type E). Under even light detection is unchanged within the measuring noise.
+- **Holes:** the sub-pixel hole edge is cut halfway between the brightness inside the hole and the material
+  **around this hole** – the diameter under a 30 % brightness gradient scattered by 0.14 px, now 0.016 px.
+- **Edge band (chamfer):** compared with the surface 14–18 px inside the edge (was 9–12 px, inside a wide chamfer
+  itself): chamfers 4–6 px too wide 72 → 92–100 %, an 11 px chamfer 0 → 100 % detected.
+- **Overexposed reflections:** the share of overexposed part area is monitored (drift monitor, "Overexposed part
+  area", `drift.clipped_tol` 1 %); the operator gets a hint to shorten the exposure or diffuse the light.
+- Simulator: edge defect `hole_burr` (material standing into a hole) – found by the edge check at the hole (100 %).
+- Models taught before keep their measuring (global levels, old edge-band geometry) – teach in again to use it.
+- Measured and **not** built, because the simulation showed no gain: a circle fit for holes (the local-level
+  moments already reach 0.01–0.02 px, burrs are found by the edge check), alignment at full resolution and cubic
+  interpolation (0.155 vs 0.156 px).
+
 ## 2.6.0 – accuracy before speed: camera calibration, uncompressed full-resolution images (2026-11-30)
 
 - **Camera calibration** (`qc/calibration.py`, setup area → *Camera calibration*), once per camera set-up:

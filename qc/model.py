@@ -42,6 +42,7 @@ from .visualize import annotate
 
 MIN_REFERENCES = 3
 METHOD_NAMES = ("geometry", "edge", "diff", "pca")
+CLIPPED = 254  # grey value from which a pixel counts as overexposed
 POOR_ALIGNMENT = 0.9  # normalised cross-correlation of a reference with the mean image
 FORMAT = 4
 # Data of the part type kept next to the model and carried over to new versions (learning.py)
@@ -154,11 +155,15 @@ def measure(a: AlignedPart) -> dict[str, float]:
     band = cv2.morphologyEx(a.filled_mask, cv2.MORPH_GRADIENT, np.ones((3, 3), np.uint8)) > 0
     n = np.clip(a.norm, 0, 1.5)
     g = cv2.magnitude(cv2.Sobel(n, cv2.CV_32F, 1, 0, ksize=3), cv2.Sobel(n, cv2.CV_32F, 0, 1, ksize=3))
+    on_part = a.filled_mask > 0
+    bright = (a.bgr.max(axis=2) >= CLIPPED) if a.bgr.ndim == 3 else (a.bgr >= CLIPPED)
     return {
         "contrast": float(abs(a.part_level - a.bg_level)),  # grey levels between part and belt
         "background": float(a.bg_level),
         "area": float(np.count_nonzero(a.filled_mask)),  # changes with camera distance/zoom
         "sharpness": float(np.percentile(g[band], 90)) if band.any() else 0.0,  # focus/motion blur
+        # % of the part overexposed (reflections): no edge or surface can be measured there
+        "clipped": 100.0 * int(np.count_nonzero(bright & on_part)) / max(1, int(np.count_nonzero(on_part))),
     }
 
 
@@ -534,6 +539,8 @@ class QCModel:
             raise FileNotFoundError(f"No model in {path}")
         meta = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
         loc = _merge(LocalizationConfig(), meta["localization"], strict=False)
+        if "shading_correction" not in meta["localization"]:  # taught before 2.7: global brightness levels
+            loc.shading_correction = False
         mcfg = _merge(MethodConfig(), meta["method_config"], strict=False)
         model = cls(meta["name"], loc, mcfg)
         model.created = meta["created"]

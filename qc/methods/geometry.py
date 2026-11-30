@@ -81,20 +81,31 @@ def _subpixel_moments(
 ) -> tuple[float, float, float]:
     """Sub-pixel area and centre of an opening.
 
-    The region around the opening is upsampled 4× (bilinear) and cut exactly at
-    the 50 % level between material and background. The moments of this
-    iso-contour give area and centre with a resolution of a fraction of a pixel,
-    instead of the ±0.5 px steps of a binary pixel mask.
+    The region around the opening is upsampled 4× (bilinear) and cut exactly halfway between the
+    brightness of the material AROUND THIS HOLE and the brightness inside it (not the 50 % level of
+    the whole part: with uneven light – one side of the part brighter – a fixed level moves the edge,
+    simulated with a 30 % brightness gradient by 0.13 px in diameter). The moments of this
+    iso-contour give area and centre with a resolution of a fraction of a pixel, instead of the
+    ±0.5 px steps of a binary pixel mask.
     """
     up = 4
     x, y, w, h = cv2.boundingRect(filled)
     pad = edge.shape[0] // 2
     x0, y0 = max(0, x - pad), max(0, y - pad)
     x1, y1 = min(filled.shape[1], x + w + pad), min(filled.shape[0], y + h + pad)
-    roi = cv2.dilate(filled[y0:y1, x0:x1], edge) > 0
-    patch = np.where(roi & material[y0:y1, x0:x1], a.norm[y0:y1, x0:x1], 1.0).astype(np.float32)
+    hole = filled[y0:y1, x0:x1]
+    roi = cv2.dilate(hole, edge) > 0
+    norm = a.norm[y0:y1, x0:x1]
+    mat = material[y0:y1, x0:x1]
+    # local levels: inside the hole (eroded) and the material ring just outside the edge zone
+    inner = cv2.erode(hole, edge) > 0
+    ring = mat & (cv2.dilate(hole, edge, iterations=2) > 0) & ~roi
+    lo = float(np.median(norm[inner])) if inner.any() else 0.0
+    hi = float(np.median(norm[ring])) if ring.any() else 1.0
+    level = (lo + hi) / 2 if hi - lo > 0.2 else 0.5  # too little contrast → the global level
+    patch = np.where(roi & mat, norm, hi).astype(np.float32)
     big = cv2.resize(patch, ((x1 - x0) * up, (y1 - y0) * up), interpolation=cv2.INTER_LINEAR)
-    m = cv2.moments((big < 0.5).astype(np.uint8), binaryImage=True)
+    m = cv2.moments((big < level).astype(np.uint8), binaryImage=True)
     if m["m00"] <= 0:
         m = cv2.moments(filled, binaryImage=True)
         return m["m10"] / m["m00"], m["m01"] / m["m00"], float(np.count_nonzero(filled))

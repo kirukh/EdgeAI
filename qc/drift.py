@@ -27,6 +27,7 @@ LABELS = {
     "background": "Background brightness",
     "area": "Part size",
     "sharpness": "Edge sharpness",
+    "clipped": "Overexposed part area",
 }
 
 
@@ -55,6 +56,8 @@ class DriftMonitor:
         if key == "background":
             dev = cur - ref
             return f"{dev:+.0f} grey levels", abs(dev) > c.background_tol
+        if key == "clipped":  # absolute: % of the part area
+            return f"{cur - ref:+.1f} % of the part", cur - ref > c.clipped_tol
         rel = (cur - ref) / ref if ref else 0.0
         limit = {"contrast": c.contrast_tol, "area": c.area_tol, "sharpness": c.sharpness_tol}[key]
         bad = rel < -limit if key == "sharpness" else abs(rel) > limit  # sharper is never a problem

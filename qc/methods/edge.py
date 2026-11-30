@@ -33,9 +33,13 @@ from .base import ACCEPT_MARGIN, Defect, Method, MethodResult, robust_outliers, 
 
 STEP = 2.0  # distance of the measuring points along the contour (px at 640 px working width)
 PROFILE_STEP = 0.5  # sampling distance across the edge
-REACH_IN, REACH_OUT = 14.0, 7.0  # profile length into the material / out of it
+REACH_OUT = 7.0  # profile length out of the material
 BAND_FROM, BAND_TO = 1.5, 8.0  # band inside the edge that is compared (distance from the edge)
-SURFACE_FROM, SURFACE_TO = 9.0, 12.0  # flat surface behind the band: its brightness is the reference
+# Flat surface behind the band: its brightness is the reference. Far enough inside that even a chamfer
+# 12–14 px wide does not reach it (at 9–12 px a wide chamfer was its own reference and was missed:
+# simulated 11 px chamfer 0 % → 100 % detected). (from, to, profile length into the material)
+SURFACE = (14.0, 18.0, 20.0)
+SURFACE_BEFORE_2_7 = (9.0, 12.0, 14.0)  # models taught before keep their measuring geometry
 BAND_WINDOW = 3.0  # a band deviation must be this deep (across the edge) – single bright/dark lines are texture
 SMOOTH = 5  # measuring points averaged along the contour (noise)
 BAND_SMOOTH = 9  # … for the band: a chamfer changes over longer stretches than a nick
@@ -75,6 +79,7 @@ class EdgeMethod(Method):
     """Edge inspection along the nominal contour: contour deviation, roughness and edge band."""
 
     name = "edge"
+    surface = SURFACE
 
     # ------------------------------------------------------------------ measuring
     def _setup(self, mean_norm: np.ndarray) -> None:
@@ -102,12 +107,13 @@ class EdgeMethod(Method):
 
     def _maps(self) -> None:
         """Sampling grid: for every measuring point a profile from inside to outside."""
-        self.t = np.arange(-self.px(REACH_IN), self.px(REACH_OUT) + 1e-6, self.px(PROFILE_STEP))
+        surface_from, surface_to, reach_in = self.surface
+        self.t = np.arange(-self.px(reach_in), self.px(REACH_OUT) + 1e-6, self.px(PROFILE_STEP))
         grid = self.pts[:, None, :] + self.t[None, :, None] * self.normals[:, None, :]
         self.map_x, self.map_y = grid[..., 0].astype(np.float32), grid[..., 1].astype(np.float32)
-        self.depths = np.arange(self.px(BAND_FROM), self.px(SURFACE_TO) + 1e-6, self.px(PROFILE_STEP))
+        self.depths = np.arange(self.px(BAND_FROM), self.px(surface_to) + 1e-6, self.px(PROFILE_STEP))
         self.n_band = int(np.searchsorted(self.depths, self.px(BAND_TO), side="right"))
-        self.n_surface = int(np.searchsorted(self.depths, self.px(SURFACE_FROM)))
+        self.n_surface = int(np.searchsorted(self.depths, self.px(surface_from)))
         # effect of a small shift / rotation of the whole part on the edge position of every point
         r = self.pts - self.centre
         self.rigid = np.stack(
@@ -342,11 +348,13 @@ class EdgeMethod(Method):
         for f in FEATURES:
             arrays[f"tol_{f}"] = self.tol[f]
             arrays[f"accept_{f}"] = self.accept[f]
-        return {"report": self.report}, arrays
+        return {"report": self.report, "surface": list(self.surface)}, arrays
 
     def load_state(self, meta: dict[str, Any], arrays: dict[str, np.ndarray]) -> None:
         """Restores the measuring points and tolerances."""
         self.report = meta.get("report", {})
+        s = meta.get("surface", SURFACE_BEFORE_2_7)
+        self.surface = (float(s[0]), float(s[1]), float(s[2]))
         for k in ("pts", "normals", "seg", "outer", "centre", "pos_mean", "band_mean"):
             setattr(self, k, arrays[k])
         self.tol = {f: arrays[f"tol_{f}"] for f in FEATURES}

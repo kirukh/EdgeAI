@@ -60,6 +60,8 @@ DRIFT_HINTS = {
     "contrast": "The image contrast has changed. Check the lighting (lamp off, dirty or ageing).",
     "background": "The belt / background brightness has changed. Check ambient light, clean the belt or backlight.",
     "area": "Parts look bigger or smaller than when taught. Has the camera been moved?",
+    "clipped": "Bright reflections on the parts are overexposed – edges there cannot be measured exactly. "
+    "Run the camera setup again (shorter exposure) or make the light more diffuse.",
 }
 NOTICE_NO_CAMERA = "No camera image. Check the camera cable and restart the device."
 NOTICE_SELECT_PART = "Select a part, or teach in a new part."
