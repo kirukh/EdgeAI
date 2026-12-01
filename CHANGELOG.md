@@ -1,5 +1,24 @@
 # Changelog
 
+## 2.8.0 – parts database, parts overview, unsure results, defects marked by hand (2026-12-01)
+
+- **SQLite database** (`qc/database.py`, `storage.database` = `data/qc.sqlite`): every inspected part is a row
+  (time, part type, model version, result, unsure, margin, reason, defects, method scores, shots, pictures,
+  supervisor feedback), grouped into batches. *Finish batch* closes the batch, puts its rows as `parts.csv` into the
+  ZIP archive; pictures of archived parts are read from the ZIP. CSV logs and archives stay as before.
+- **Parts overview** (`/parts`, *📋 Parts* on the operator screen and in the setup area): table of all parts,
+  filtered by part type (drop-down of every part type inspected so far), result (OK / NOK / unsure / no part) and
+  batch; picture, defects and method scores of a part; refreshes itself while parts are inspected.
+- **Unsure results:** highest score relative to its decision level between 80 % and 125 % (`inspection.unsure_low`,
+  `unsure_high`) → still OK/NOK, but marked: operator screen "UNSURE – please check", LCD orange `CHECK: OK`,
+  pictures kept, own filter in the overview.
+- **Defects marked by hand** (overview → *✎ Mark a defect*, setup PIN): box + name on an inspected part. The part type
+  checks that place more strictly (smallest increase that detects the example while the good references stay clean
+  with 20 % margin), names defects found there, and keeps the picture as a test part for the release check of
+  later updates. Listed and removable under *Models*. Simulated: corner radius +3 px 0 → 100 % detected at that
+  corner, other corners unchanged, no false alarms.
+- `Defect.name`: defects can carry a name given by the operator.
+
 ## 2.7.0 – exact edges and holes under real light (2026-11-30)
 
 Measured with simulated parts; every change is kept only where it measurably helps.

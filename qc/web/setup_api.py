@@ -116,6 +116,24 @@ def calibration(action: str) -> ResponseReturnValue:
     return ok(calibration=system().calibration(action, **kw))
 
 
+@bp.post("/parts/<int:part_id>/mark")
+def part_mark(part_id: int) -> ResponseReturnValue:
+    """A defect marked by hand: {"box": [x, y, w, h] in the picture, "label": "edge too long"}."""
+    d = body()
+    try:
+        box = [float(v) for v in d.get("box", [])]
+    except (TypeError, ValueError):
+        raise ValueError("Box must be four numbers.") from None
+    return ok(rule=system().mark_defect(part_id, box, str(d.get("label", ""))))
+
+
+@bp.delete("/models/<slug>/rules/<int:index>")
+def rule_delete(slug: str, index: int) -> ResponseReturnValue:
+    """Removes a hand-marked defect type."""
+    system().delete_defect_rule(slug, index)
+    return ok()
+
+
 @bp.post("/focus")
 def focus() -> ResponseReturnValue:
     """Focus assistant on/off."""

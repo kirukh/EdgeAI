@@ -197,3 +197,26 @@
   .wiz .progress { height: 16px; border-radius: 8px; } .wiz .progress i { background: var(--ok); }
   .modal { position: fixed; inset: 0; background: rgba(12,13,15,.6); display: flex; align-items: center; justify-content: center; z-index: 20; }
   .modal .card { width: min(360px, 92vw); } .modal input { font-size: 22px; width: 100%; text-align: center; letter-spacing: 6px; padding: 10px; }
+
+  /* ============================ parts overview (/parts) ============================ */
+  .parts-page header .grow { flex: 1; }
+  .p-filter { display: flex; align-items: center; gap: 6px; font: 12px var(--mono); color: var(--bar-muted); }
+  .p-filter select { background: #2a2e34; color: var(--bar-ink); border: 1px solid var(--bar-line); border-radius: 4px;
+                     padding: 5px 8px; font: 13px var(--sans); max-width: 260px; }
+  .p-main { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(320px, 1fr); gap: 16px; padding: 16px 20px; align-items: start; }
+  @media (max-width: 980px) { .p-main { grid-template-columns: 1fr; } }
+  .p-counts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; text-align: center; margin-bottom: 10px; }
+  .p-counts b { display: block; font: 650 22px var(--mono); }
+  .p-counts .ok b { color: var(--ok); } .p-counts .nok b { color: var(--nok); } .p-counts .unsure b { color: var(--warn); }
+  .p-scroll { max-height: calc(100vh - 260px); overflow: auto; }
+  .p-list tbody tr { cursor: pointer; }
+  .p-list tbody tr:hover { background: var(--chip); }
+  .p-list tbody tr.sel { background: var(--chip); box-shadow: inset 3px 0 0 var(--signal); }
+  .p-detail { position: sticky; top: 76px; }
+  .p-img { position: relative; margin: 8px 0; }
+  .p-img img { display: block; width: 100%; border-radius: 4px; }
+  .p-img canvas { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; touch-action: none; }
+  .p-mark input { width: 100%; padding: 7px 9px; font: inherit; border: 1px solid var(--line); border-radius: 4px;
+                  background: var(--card); color: var(--ink); }
+  .s-top a.btn { background: transparent; color: var(--bar-ink); border-color: var(--bar-line); }
+  .p-scores { margin-top: 8px; } .p-scores tr.dec td { color: var(--nok); font-weight: 650; }

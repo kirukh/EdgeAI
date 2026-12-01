@@ -183,6 +183,7 @@ class StorageConfig:
     models_dir: str = "data/models"
     results_dir: str = "data/results"
     archive_dir: str = "data/archive"  # ZIP archives of finished batches
+    database: str = "data/qc.sqlite"  # SQLite database of every inspected part (parts overview), "" = none
     save_ok_images: bool = False
     save_nok_images: bool = True
     history_size: int = 50
@@ -203,6 +204,10 @@ class InspectionConfig:
     average_still: bool = True
     # … this many images of the resting part are averaged (noise ÷ √n); more = more exact, slower
     average_frames: int = 8
+    # "Unsure": the highest score relative to its decision level lies in this band around the limit
+    # (1.0) – the part is rated OK or NOK as usual but marked for a second look (overview, LCD amber).
+    unsure_low: float = 0.8
+    unsure_high: float = 1.25
 
 
 @dataclass
@@ -281,6 +286,7 @@ class LCDConfig:
     ok_text: str = "OK"
     nok_text: str = "NOT OK"
     no_part_text: str = "No part"
+    unsure_text: str = "CHECK"  # close to the limit: "CHECK: OK" / "CHECK: NOT OK" in orange
     ready_text: str = "Ready"
     stopped_text: str = "Stopped"
     # OK (green) / NOT OK (red) stays this long; without a new part the display then turns blue

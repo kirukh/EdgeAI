@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Parts overview · Quality Inspection</title>
+<link rel="stylesheet" href="static/app.css">
+</head>
+<body class="parts-page">
+<header>
+  <a class="btn small" href="./" title="Back to the operator screen">← Operator screen</a>
+  <h1>Parts overview</h1>
+  <span class="grow"></span>
+  <label class="p-filter">Part type <select id="fModel"></select></label>
+  <label class="p-filter">Result
+    <select id="fStatus">
+      <option value="all">All</option><option value="OK">OK</option><option value="NOK">NOK</option>
+      <option value="UNSURE">Unsure</option><option value="NO_PART">No part / not inspected</option>
+    </select>
+  </label>
+  <label class="p-filter">Batch <select id="fBatch"></select></label>
+</header>
+
+<main class="p-main">
+  <section class="card p-list">
+    <div class="p-counts" id="pCounts"></div>
+    <div class="p-scroll">
+      <table>
+        <thead><tr><th>Part</th><th>Time</th><th>Part type</th><th>Result</th><th>Reason</th><th title="Highest score relative to the decision limit (100 % = at the limit)">Limit</th><th>Review</th></tr></thead>
+        <tbody id="pRows"></tbody>
+      </table>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <button class="small" id="pMore">Load more</button>
+      <span class="hint" id="pInfo"></span>
+    </div>
+  </section>
+
+  <section class="card p-detail" id="pDetail">
+    <h2 id="dTitle">Select a part</h2>
+    <p class="hint" id="dHint">Click a row to see the picture, the defects and the measured values.</p>
+    <div class="p-img hidden" id="dImgWrap">
+      <img id="dImg" alt="Inspected part">
+      <canvas id="dCanvas" class="hidden"></canvas>
+    </div>
+    <ol class="defects" id="dDefects"></ol>
+    <div class="scores" id="dScores"></div>
+    <div class="row hidden" id="dActions" style="margin-top:10px">
+      <button class="primary" id="dMark">✎ Mark a defect</button>
+      <a class="btn small" id="dOrig" target="_blank" rel="noopener">Original picture</a>
+    </div>
+    <div class="p-mark hidden" id="dMarkBox">
+      <p class="hint" style="margin-top:0"><b>Drag a box</b> over the defect in the picture, give it a name and save.
+        The part type then checks that place more strictly and calls defects there by this name. The picture becomes a
+        test part: every later model update must still find it.</p>
+      <label class="settings">Name of the defect
+        <input id="dLabel" list="dLabels" placeholder="e.g. edge too long, burr in hole 2">
+        <datalist id="dLabels"></datalist>
+      </label>
+      <div class="row" style="margin-top:8px">
+        <button class="primary" id="dSave" disabled>Save marked defect</button>
+        <button id="dCancel">Cancel</button>
+        <span class="hint" id="dBoxInfo"></span>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div class="modal hidden" id="pinModal">
+  <div class="card">
+    <h2>Setup PIN</h2>
+    <p class="hint" style="margin-top:0">Marking defects changes the part type – enter the setup PIN.</p>
+    <input type="password" inputmode="numeric" autocomplete="off" id="pinInput">
+    <div class="row" style="margin-top:12px; justify-content:flex-end">
+      <button id="pinCancel">Cancel</button><button class="primary" id="pinOk">Unlock</button>
+    </div>
+  </div>
+</div>
+
+<script src="static/common.js"></script>
+<script src="static/parts.js"></script>
+</body>
+</html>

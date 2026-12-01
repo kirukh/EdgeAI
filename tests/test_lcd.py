@@ -83,6 +83,17 @@ def test_part_display_shows_counter_result_and_colour():
         disp.close()
 
 
+def test_unsure_result_is_orange():
+    bus = FakeBus()
+    disp = PartDisplay(LCDConfig(enabled=True), lambda *_: None, lambda c: GroveLCD(bus))
+    try:
+        disp.result(3, "OK", unsure=True)
+        wait(lambda: disp.shown == ("Part 3", "CHECK: OK", "UNSURE"), 5)
+        assert bus.colour() == COLOURS["UNSURE"]
+    finally:
+        disp.close()
+
+
 def test_result_turns_blue_when_nothing_happens():
     bus = FakeBus()
     disp = PartDisplay(LCDConfig(enabled=True, result_seconds=0.3), lambda *_: None, lambda c: GroveLCD(bus))

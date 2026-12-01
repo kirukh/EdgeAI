@@ -242,6 +242,51 @@ def result_feedback(rid: str) -> ResponseReturnValue:
     return ok(**system().feedback(rid, str(body().get("verdict", ""))))
 
 
+# ---------------------------------------------------------------- parts overview (database)
+def _db() -> Any:
+    db = system().db
+    if db is None:
+        raise ValueError("No parts database configured (storage.database in config.json).")
+    return db
+
+
+@bp.get("/api/parts")
+def parts() -> ResponseReturnValue:
+    """Parts from the database, filtered: ?model=&status=all|OK|NOK|UNSURE|NO_PART&batch=all|current|<id>."""
+    a = request.args
+    try:
+        limit, offset = min(1000, max(1, int(a.get("limit", 200)))), max(0, int(a.get("offset", 0)))
+    except ValueError:
+        raise ValueError("limit/offset must be numbers.") from None
+    status = a.get("status", "all")
+    if status not in ("all", "OK", "NOK", "UNSURE", "NO_PART"):
+        raise ValueError("Unknown result filter.")
+    return jsonify(_db().parts(a.get("model", ""), status, a.get("batch", "all"), limit, offset))
+
+
+@bp.get("/api/parts/filters")
+def parts_filters() -> ResponseReturnValue:
+    """Choices for the overview: every part type inspected so far, and the batches."""
+    db = _db()
+    return jsonify({"models": db.models(), "batches": db.batches(), "current_batch": db.current_batch()})
+
+
+@bp.get("/api/parts/<int:part_id>")
+def part_detail(part_id: int) -> ResponseReturnValue:
+    """One part with defects and method scores."""
+    row = _db().part(part_id)
+    return jsonify(row) if row else abort(404)
+
+
+@bp.get("/api/parts/<int:part_id>/<kind>.img")
+def part_image(part_id: int, kind: str) -> ResponseReturnValue:
+    """Marked or original image of a part (results folder, batch archive or recent history)."""
+    img = system().part_image(part_id, kind)
+    if img is None:
+        return abort(404)
+    return Response(img[0], mimetype=img[1])
+
+
 # ---------------------------------------------------------------- finish batch / archives
 @bp.get("/api/archives")
 def archives() -> ResponseReturnValue:

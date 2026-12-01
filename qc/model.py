@@ -18,7 +18,7 @@ import re
 import shutil
 import time
 from collections.abc import Collection
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -74,6 +74,11 @@ class InspectionResult:
     measurements: dict[str, Any] = field(default_factory=dict[str, Any])  # image quality (drift monitor)
     shots: list[str] = field(default_factory=list[Any])  # status of each shot (majority vote)
     worst: float = 0.0  # highest decisive score (picks the representative shot)
+    unsure: bool = False  # close to the limit – a second look is recommended (inspection.assess)
+    margin: float = 0.0  # highest score relative to its decision level (1.0 = exactly at the limit)
+    reason: str = ""  # short plain-language reason (defects, or what is close to the limit)
+    part_id: int | None = None  # number in the parts database
+    rule_hit: bool = False  # a defect type marked by hand was found (a definite NOK, never "unsure")
 
     @property
     def ok(self) -> bool:
@@ -94,6 +99,10 @@ class InspectionResult:
             "model_version": self.model_version,
             "has_image": self.overlay is not None,
             "shots": self.shots,
+            "unsure": self.unsure,
+            "margin": round(float(self.margin), 3),
+            "reason": self.reason,
+            "part_id": self.part_id,
         }
 
 
@@ -143,6 +152,31 @@ def merge_defects(results: list[M.MethodResult]) -> list[M.Defect]:
                 continue
             shown.append(d)
     return shown
+
+
+RULE_PAD = 6  # a defect counts for a marked region if its box comes this close (canvas px)
+RULE_FACTORS = (1.15, 1.3, 1.5, 1.75, 2.0, 2.5, 3.0, 4.0)  # tried sensitivity increases for a marked region
+
+
+def _overlaps(a: tuple[int, ...], b: tuple[int, ...], pad: int = 0) -> bool:
+    """Do two boxes (x, y, w, h) overlap (``pad`` px of tolerance)?"""
+    return (
+        a[0] - pad < b[0] + b[2] and b[0] - pad < a[0] + a[2] and a[1] - pad < b[1] + b[3] and b[1] - pad < a[1] + a[3]
+    )
+
+
+def _name_defects(shown: list[M.Defect], marked: list[M.Defect], rules: list[dict[str, Any]]) -> list[M.Defect]:
+    """Defects inside a hand-marked region get its name; defects only found by the stricter check
+    of a region are added (once per place)."""
+    out = []
+    for d in shown:
+        rule = next((r for r in rules if _overlaps(d.bbox, tuple(r["box"]), RULE_PAD)), None)
+        out.append(replace(d, name=str(rule["label"])) if rule else d)
+    for d in marked:
+        cx, cy = d.bbox[0] + d.bbox[2] / 2, d.bbox[1] + d.bbox[3] / 2
+        if not any(_near(k.bbox, cx, cy) for k in out):
+            out.append(d)
+    return out
 
 
 def _near(bbox: tuple[int, int, int, int], cx: float, cy: float, pad: int = 8) -> bool:
@@ -296,6 +330,9 @@ class QCModel:
         self.accepted: list[int] = []
         self.version = 1
         self.history: list[dict[str, Any]] = []
+        # Defects marked by hand on example parts (learn_defect): region on the canvas, name, and how
+        # much stricter the methods check there so that the example is detected
+        self.rules: list[dict[str, Any]] = []
 
     @property
     def slug(self) -> str:
@@ -424,6 +461,12 @@ class QCModel:
             )
         ok, decisive = decide(an.results, self.method_cfg)
         shown = merge_defects(decisive)
+        marked: list[M.Defect] = []
+        if self.rules:
+            sens = self.sensitivity if sensitivity is None else sensitivity
+            marked = self._rule_defects(an.aligned, an.results, sens)
+            ok = ok and not marked
+            shown = _name_defects(shown, marked, self.rules)
         res = InspectionResult(
             "OK" if ok else "NOK",
             self.name,
@@ -434,6 +477,7 @@ class QCModel:
             measurements=an.measurements,
             worst=max((r.score for r in decisive), default=0.0),
             model_version=self.version,
+            rule_hit=bool(self.rules and marked),
         )
         if visualize:
             heats = [r.heatmap for r in decisive if r.heatmap is not None]
@@ -441,6 +485,83 @@ class QCModel:
             res.overlay, res.detail = annotate(an.aligned, ok, shown, heat)
         res.time_ms = (time.perf_counter() - t0) * 1000
         return res
+
+    # ------------------------------------------------------------------ defects marked by hand
+    def _rule_defects(
+        self, aligned: AlignedPart, results: list[M.MethodResult], sens: dict[str, float]
+    ) -> list[M.Defect]:
+        """Defects inside the regions of the hand-marked defect types, checked with the stricter
+        sensitivity learned for each region (``factor``)."""
+        found: list[M.Defect] = []
+        for rule in self.rules:
+            f = float(rule.get("factor") or 0.0)
+            if f <= 0:
+                continue  # could not be separated from good parts → only used to name defects
+            box = tuple(rule["box"])
+            pool = (
+                [d for r in results for d in r.defects]
+                if f <= 1.0
+                else [
+                    d
+                    for k, m in self.methods.items()
+                    for d in m.score(aligned, sens.get(k, 1.0) * f, self.mm_per_px).defects
+                ]
+            )
+            for d in pool:
+                if _overlaps(d.bbox, box, RULE_PAD):
+                    found.append(replace(d, name=str(rule["label"])))
+        return found
+
+    def _found_in(self, aligned: AlignedPart, box: tuple[int, ...], factor: float) -> bool:
+        """Does any method report a defect overlapping ``box`` with the sensitivity × ``factor``?"""
+        for k, m in self.methods.items():
+            res = m.score(aligned, self.sensitivity.get(k, 1.0) * factor, self.mm_per_px)
+            if any(_overlaps(d.bbox, box, RULE_PAD) for d in res.defects):
+                return True
+        return False
+
+    def learn_defect(self, frame: np.ndarray, box: tuple[float, float, float, float], label: str) -> dict[str, Any]:
+        """A defect marked by hand on an example part: ``box`` (x, y, w, h) in the working image.
+
+        The region is transferred onto the canvas of the part type. Then the smallest increase of the
+        sensitivity IN THAT REGION is searched at which the example is detected while none of the
+        good references shows a defect there even with 20 % more sensitivity. Elsewhere the part is
+        checked as before. If no such increase exists the defect cannot be told apart from the normal
+        variation of the good parts (with this camera and light) – it is then only used to name
+        defects found there."""
+        label = label.strip()
+        if not label:
+            raise ValueError("Please give the defect a name.")
+        aligned = self.align(frame)
+        if aligned is None:
+            raise ValueError("No complete part found in this picture.")
+        x, y, w, h = (float(v) for v in box)
+        if w < 2 or h < 2:
+            raise ValueError("Mark the defect with a box (drag over the picture).")
+        corners = np.array([[x, y], [x + w, y], [x + w, y + h], [x, y + h]], np.float64)
+        to_canvas = np.linalg.inv(aligned.to_orig)
+        pts = (to_canvas[:2, :2] @ corners.T).T + to_canvas[:2, 2]
+        cw, ch = self.canvas
+        x0, y0 = np.clip(pts.min(axis=0), 0, [cw - 1, ch - 1])
+        x1, y1 = np.clip(pts.max(axis=0), 0, [cw - 1, ch - 1])
+        region = (int(x0), int(y0), max(1, int(round(x1 - x0))), max(1, int(round(y1 - y0))))
+        refs = [a for a in (self.align(f) for f in self.reference_frames()) if a is not None]
+        detected = self._found_in(aligned, region, 1.0)
+        factor = 1.0 if detected else 0.0
+        if not detected:
+            for f in RULE_FACTORS:
+                if self._found_in(aligned, region, f) and not any(self._found_in(r, region, f * 1.2) for r in refs):
+                    factor = f
+                    break
+        rule = {
+            "label": label,
+            "box": list(region),
+            "factor": factor,
+            "detected_before": detected,
+            "created": datetime.now().isoformat(timespec="seconds"),
+        }
+        self.rules.append(rule)
+        return rule
 
     # ------------------------------------------------------------------ settings
     def set_sensitivity(self, values: dict[str, float]) -> None:
@@ -515,6 +636,7 @@ class QCModel:
             "sensitivity": self.sensitivity,
             "camera_profile": self.camera_profile,
             "calibration": self.calibration,
+            "rules": self.rules,
             "accepted": self.accepted,
             "version": self.version,
             "history": self.history,
@@ -554,6 +676,7 @@ class QCModel:
         model.camera_profile = extra.get("camera_profile", meta.get("camera_profile"))
         model.accepted = list(meta.get("accepted", []))
         model.calibration = str(meta.get("calibration", ""))
+        model.rules = list(meta.get("rules", []))
         model.version = int(meta.get("version", 1))
         model.history = list(meta.get("history", []))
         with np.load(folder / "arrays.npz") as npz:
@@ -637,6 +760,7 @@ class QCModel:
             "accepted": len(self.accepted),
             "version": self.version,
             "history": self.history,
+            "rules": self.rules,
         }
 
 

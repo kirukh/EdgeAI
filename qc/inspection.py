@@ -15,6 +15,7 @@ from collections.abc import Sequence
 
 import numpy as np
 
+from .methods import METHOD_LABELS
 from .model import InspectionResult, QCModel
 
 
@@ -42,6 +43,26 @@ def merge_still(
         return shots
     mean = np.mean(np.stack(shots[:n]).astype(np.float32), axis=0)
     return [np.clip(np.rint(mean), 0, 255).astype(np.uint8)]
+
+
+def assess(res: InspectionResult, levels: dict[str, float], low: float, high: float) -> None:
+    """Margin, "unsure" flag and the plain-language reason of a result (in place).
+
+    margin = the highest method score relative to the level at which that method decides
+    (1.0 = exactly at the limit). Inside [``low``, ``high``) the part is marked unsure: it is still
+    rated OK or NOK, but it lies so close to the limit that a second look is worthwhile."""
+    if res.status not in ("OK", "NOK"):
+        res.unsure, res.margin, res.reason = False, 0.0, "no complete part in the picture"
+        return
+    ratios = [(r.score / max(levels.get(r.method, 1.0), 1e-6), r) for r in res.method_results]
+    res.margin, top = max(ratios, key=lambda x: x[0], default=(0.0, None))
+    res.unsure = bool(low <= res.margin < high) and not res.rule_hit
+    if res.status == "NOK":
+        res.reason = "; ".join(dict.fromkeys(d.label for d in res.defects)) or "deviation"
+    elif top is not None and res.unsure:
+        res.reason = f"close to the limit: {METHOD_LABELS.get(top.method, top.method)} {res.margin * 100:.0f} %"
+    else:
+        res.reason = ""
 
 
 def vote(results: list[InspectionResult], tie_is_nok: bool = True) -> InspectionResult:

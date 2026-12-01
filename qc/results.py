@@ -4,8 +4,9 @@ Everything that leaves the program goes to ``storage.results_dir/<date>/``::
 
     inspection_log.csv     one row per part (also parts that could not be inspected)
     feedback_log.csv       supervisor corrections ("Result wrong?")
-    *_marked.jpg / *_original.png   images of NOK parts (OK parts optionally)
+    *_marked.jpg / *_original.png   images of NOK and unsure parts (OK parts optionally)
 
+and every part is also a row in the SQLite database (``database.py``) – the parts overview.
 "Finish batch" packs this folder into a ZIP (see ``archive.py``).
 """
 
@@ -23,6 +24,7 @@ import numpy as np
 
 from .alignment import resize_to_width
 from .config import StorageConfig
+from .database import Database
 from .model import InspectionResult
 from .visualize import encode_jpg
 
@@ -38,6 +40,27 @@ OUTCOME_TEXT = {
     "confirmed_nok": "confirmed NOK",
 }
 NOT_INSPECTED = "NOT_INSPECTED"
+
+
+def _record(res: InspectionResult, marked: str | None, original: str | None) -> dict[str, Any]:
+    """Database row of an inspection result."""
+    return {
+        "time": res.timestamp,
+        "model": res.model,
+        "model_version": res.model_version,
+        "status": res.status,
+        "unsure": int(res.unsure),
+        "margin": round(float(res.margin), 4),
+        "reason": res.reason,
+        "defects": [d.to_dict() for d in res.defects],
+        "methods": [r.to_dict() for r in res.method_results],
+        "shots": "/".join(res.shots),
+        "duration_ms": round(res.time_ms, 1),
+        "marked": marked,
+        "original": original,
+        "ground_truth": res.ground_truth,
+        "image_id": res.image_id,
+    }
 
 
 def _counter_key(outcome: str) -> str:
@@ -56,8 +79,9 @@ def _append_csv(path: Path, header: list[str], row: list[Any]) -> None:
 class ResultStore:
     """Inspection history, counters, supervisor feedback and the CSV logs of the day."""
 
-    def __init__(self, cfg: StorageConfig, work_width: int = 640):
+    def __init__(self, cfg: StorageConfig, work_width: int = 640, db: Database | None = None):
         self.cfg = cfg
+        self.db = db
         self.work_width = work_width
         self.history: deque[dict[str, Any]] = deque(maxlen=cfg.history_size)
         self.images: dict[str, tuple[bytes, bytes]] = {}  # image id → (overlay, detail) as JPEG
@@ -78,6 +102,9 @@ class ResultStore:
     def add(self, res: InspectionResult, frame: np.ndarray | None) -> dict[str, Any]:
         """Counts, keeps and logs one inspected part. Returns the entry shown in the UI."""
         res.image_id = f"{next(self._ids):06d}"
+        marked, original = self._log(res, frame)
+        if self.db is not None:
+            res.part_id = self.db.add_part(_record(res, marked, original))
         entry = res.to_dict()
         entry["feedback"] = None
         self.counts[res.status] = self.counts.get(res.status, 0) + 1
@@ -91,28 +118,38 @@ class ResultStore:
         for store in (self.images, self.frames):
             for k in [k for k in store if k not in keep]:
                 del store[k]
-        self._log(res, frame)
         return entry
 
     def add_skipped(self, model_name: str) -> None:
         """A part that could not be inspected – it is logged, never silently lost."""
         self.skipped += 1
         ts = datetime.now().isoformat(timespec="milliseconds")
+        if self.db is not None:
+            self.db.add_part(
+                {"time": ts, "model": model_name, "status": NOT_INSPECTED, "reason": "Pi could not keep up"}
+            )
         _append_csv(
             self.day_dir() / "inspection_log.csv",
             LOG_HEADER,
             [ts, model_name, NOT_INSPECTED, "Pi could not keep up", "", "", "", "", "", ""],
         )
 
-    def _log(self, res: InspectionResult, frame: np.ndarray | None) -> None:
+    def _log(self, res: InspectionResult, frame: np.ndarray | None) -> tuple[str | None, str | None]:
+        """CSV row and images of one part → (marked, original) image paths relative to the results folder."""
         day = self.day_dir()
         stem = f"{datetime.now().strftime('%H%M%S_%f')[:-3]}_{res.status}"
-        save = (res.status == "NOK" and self.cfg.save_nok_images) or (res.status == "OK" and self.cfg.save_ok_images)
+        save = (
+            (res.status == "NOK" and self.cfg.save_nok_images)
+            or (res.status == "OK" and (self.cfg.save_ok_images or res.unsure))  # unsure parts: for a second look
+        )
         overlay = res.overlay if save else None
+        marked = original = None
         if overlay is not None:
             cv2.imwrite(str(day / f"{stem}_marked.jpg"), overlay)
+            marked = f"{day.name}/{stem}_marked.jpg"
             if frame is not None:
                 cv2.imwrite(str(day / f"{stem}_original.png"), frame)
+                original = f"{day.name}/{stem}_original.png"
         _append_csv(
             day / "inspection_log.csv",
             LOG_HEADER,
@@ -129,6 +166,7 @@ class ResultStore:
                 res.model_version,
             ],
         )
+        return marked, original
 
     def entry(self, rid: str) -> dict[str, Any]:
         """History entry of a result id (KeyError if it is no longer in the history)."""
@@ -152,6 +190,8 @@ class ResultStore:
             outcome = "missed" if verdict == "nok" else "confirmed_ok"
         entry["feedback"] = outcome
         self.feedback_counts[_counter_key(outcome)] += 1
+        if self.db is not None and entry.get("part_id"):
+            self.db.set_feedback(int(entry["part_id"]), outcome)
         _append_csv(
             self.day_dir() / "feedback_log.csv",
             FEEDBACK_HEADER,

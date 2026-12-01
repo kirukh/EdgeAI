@@ -67,6 +67,10 @@ def create_app(system: QCSystem) -> Flask:
     def index() -> ResponseReturnValue:
         return send_from_directory(STATIC, "index.html")
 
+    @app.get("/parts")
+    def parts_page() -> ResponseReturnValue:
+        return send_from_directory(STATIC, "parts.html")
+
     @app.get("/static/<path:name>")
     def static_file(name: str) -> ResponseReturnValue:
         return send_from_directory(STATIC, name, max_age=0)  # revalidate (ETag) – no stale UI after an update

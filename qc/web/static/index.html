@@ -13,6 +13,7 @@
     <h1>Quality Inspection</h1>
     <select id="sModel" title="Part type"></select>
     <span class="grow"></span>
+    <a class="btn small" href="parts" title="All inspected parts: list, filter by part type, mark defects">📋 Parts</a>
     <span class="s-state" id="sState">–</span>
     <button class="s-lock" id="sLock" title="Setup area for the setup technician (PIN)">🔒 Setup</button>
   </div>
@@ -67,6 +68,7 @@
 <header>
   <button class="small" id="btnOperator" title="Back to the simple operator screen and lock the setup area">← Operator view · lock</button>
   <h1>AI Quality Inspection · Metal Parts</h1>
+  <a class="btn small" href="parts" title="All inspected parts from the database">📋 Parts overview</a>
   <span class="pill" id="mode">–</span>
   <span class="pill" id="scalePill" title="Scale (camera.mm_per_px in config.json)">–</span>
   <span class="pill hidden" id="driftPill" title="Image quality differs from the learning phase">Drift</span>

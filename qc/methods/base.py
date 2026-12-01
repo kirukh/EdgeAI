@@ -46,11 +46,12 @@ class Defect:
     detail: str = ""
     severity: float = 1.0  # deviation relative to the tolerance
     channel: str = ""  # lighting channel ("front"/"back") in dual-light mode
+    name: str = ""  # name given by the operator for a marked defect type (overrides the standard label)
 
     @property
     def label(self) -> str:
         """Plain-language name of the defect type."""
-        return DEFECT_LABELS.get(self.kind, self.kind)
+        return self.name or DEFECT_LABELS.get(self.kind, self.kind)
 
     def to_dict(self) -> dict[str, Any]:
         """Defect as a plain dict (log, UI)."""

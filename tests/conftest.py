@@ -47,6 +47,7 @@ def make_config(tmp_path) -> AppConfig:
     cfg.storage.models_dir = str(tmp_path / "models")
     cfg.storage.results_dir = str(tmp_path / "results")
     cfg.storage.archive_dir = str(tmp_path / "archive")
+    cfg.storage.database = str(tmp_path / "qc.sqlite")
     return cfg
 
 

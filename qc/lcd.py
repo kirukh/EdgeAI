@@ -40,6 +40,7 @@ COLOURS = {  # backlight (R, G, B)
     "OK": (0, 160, 0),
     "NOK": (255, 0, 0),
     "NO_PART": (160, 110, 0),
+    "UNSURE": (255, 120, 0),
 }
 
 
@@ -169,9 +170,13 @@ class PartDisplay:
         """Inspection stopped / nothing running: blue, line 2 "Stopped"."""
         self._show(self.cfg.line1.format(n=count), self.cfg.stopped_text, "idle")
 
-    def result(self, count: int, status: str) -> None:
-        """Result of an inspected part: ``count`` = its running number, ``status`` OK / NOK / NO_PART."""
+    def result(self, count: int, status: str, unsure: bool = False) -> None:
+        """Result of an inspected part: ``count`` = its running number, ``status`` OK / NOK / NO_PART;
+        ``unsure`` (close to the limit) → orange backlight, e.g. "CHECK: OK"."""
         text = {"OK": self.cfg.ok_text, "NOK": self.cfg.nok_text}.get(status, self.cfg.no_part_text)
+        if unsure and status in ("OK", "NOK"):
+            self._show(self.cfg.line1.format(n=count), f"{self.cfg.unsure_text}: {text}", "UNSURE")
+            return
         self._show(self.cfg.line1.format(n=count), text, status)
 
     def close(self) -> None:

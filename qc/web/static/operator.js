@@ -47,8 +47,9 @@ function sShow(r) {
             $("sWhy").innerHTML = ""; $("sLastWrap").classList.add("hidden"); $("sWrongRow").classList.add("hidden"); return; }
   const txt = r.status === "NO_PART" ? "NO PART" : r.status;
   big.className = "big " + r.status;
-  big.innerHTML = `${txt}<small>${esc(r.model)} · ${r.timestamp.slice(11, 19)}</small>`;
-  $("sWhy").innerHTML = plainDefects(r.defects).map((t) => `<li><b>${esc(t)}</b></li>`).join("");
+  big.innerHTML = `${txt}<small>${r.unsure ? "⚠ UNSURE – please check · " : ""}${esc(r.model)} · ${r.timestamp.slice(11, 19)}</small>`;
+  $("sWhy").innerHTML = plainDefects(r.defects).map((t) => `<li><b>${esc(t)}</b></li>`).join("") +
+    (r.unsure && r.status === "OK" ? `<li>${esc(r.reason)}</li>` : "");
   $("sLastWrap").classList.toggle("hidden", !r.has_image);
   if (r.has_image) $("sLast").src = `api/results/${r.image_id}/overlay.jpg`;
   const canFb = r.status === "OK" || r.status === "NOK";

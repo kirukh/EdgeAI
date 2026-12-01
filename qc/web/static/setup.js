@@ -168,6 +168,7 @@ async function loadModels() {
         · ${m.mm_per_px ? `${m.mm_per_px.toFixed(4)} mm/px` : "px"} · ${m.created.replace("T", " ")}</div>
       <div class="sens">${sens}</div>
       ${improvementCard(m)}
+      ${rulesCard(m)}
       <div class="row" style="margin-top:8px">
         <button class="small" data-a="sens" data-s="${m.slug}">Save sensitivity</button>
         <button class="small" data-a="report" data-s="${m.slug}">Training report</button>
@@ -177,6 +178,15 @@ async function loadModels() {
 }
 
 // Continuous improvement (qc/learning.py): accepted parts waiting, test parts, version history
+function rulesCard(m) {
+  const rules = m.rules || [];
+  if (!rules.length) return "";
+  const what = (r) => r.detected_before ? "already detected – named" : r.factor ? `checked ${r.factor}× more strictly there` : "not separable – only named";
+  return `<div class="hint" style="margin-top:8px"><b>Defects marked by hand</b> (Parts overview):</div>` + rules.map((r, i) =>
+    `<div class="row" style="margin-top:2px"><span>${esc(r.label)}</span><span class="hint">${what(r)}</span>
+       <button class="small" data-a="rule-del" data-s="${m.slug}" data-i="${i}">Remove</button></div>`).join("");
+}
+
 function improvementCard(m) {
   const running = status?.improvement?.running;
   const hist = (m.history || []).slice(-5).reverse().map((h) => `<div class="res good">v${h.version_after} · ${h.time.replace("T", " ").slice(0, 16)}
@@ -231,6 +241,8 @@ $("models").addEventListener("click", async (e) => {
     await api(`api/models/${slug}/waiting/${encodeURIComponent(b.dataset.n)}`, "DELETE"); lastModelsKey = "";
   } else if (b.dataset.a === "undo" && confirm("Go back to the previous version of this model? (This can be undone the same way.)")) {
     await api(`api/models/${slug}/undo`, "POST"); lastModelsKey = ""; toast("Previous version restored", "ok");
+  } else if (b.dataset.a === "rule-del" && confirm("Remove this marked defect? The place is then checked as before.")) {
+    await api(`api/models/${slug}/rules/${b.dataset.i}`, "DELETE"); lastModelsKey = "";
   } else if (b.dataset.a === "delete" && confirm("Really delete this model?")) {
     await api(`api/models/${slug}`, "DELETE"); lastModelsKey = "";
   }

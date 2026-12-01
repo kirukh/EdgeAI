@@ -248,6 +248,33 @@ mm, set `"camera": {"mm_per_px": …}` = length of a part in mm / its length in 
 field of view; the zoom of a part type is taken into account automatically. Absolute tolerances from the drawing:
 `"method": {"pos_tol_mm": 0.3, "dia_tol_mm": 0.15}`.
 
+## Parts overview, database and defects marked by hand
+
+![Parts overview](docs/screenshot_parts.png)
+
+**Parts overview** (`/parts`, button *📋 Parts* on the operator screen): every inspected part in a table – part
+number, time, part type, result, reason, how close to the limit – filtered by part type (all types inspected so far),
+result (OK / NOK / **unsure**) and batch. A click shows the marked picture, the defects and the score of every method.
+
+**Unsure:** the highest score relative to the level at which that method decides lies between 80 % and 125 %
+(`inspection.unsure_low/high`). The part is still rated OK or NOK, but marked for a second look – orange on the
+LCD (`CHECK: OK`), "UNSURE" on the operator screen, and its pictures are kept.
+
+**Database:** every part is a row in an SQLite file (`storage.database`, default `data/qc.sqlite`): no server, part
+of Python, safe against power loss, readable with any SQL tool (e.g. *DB Browser for SQLite*). Tables `parts` and
+`batches`; *Finish batch* closes the batch, adds its rows as `parts.csv` to the ZIP archive, and the pictures of
+archived parts are read from the ZIP. Example: `SELECT model, COUNT(*), SUM(status='NOK') FROM parts GROUP BY model;`
+
+**Mark a defect by hand** (overview → part → *✎ Mark a defect*, setup PIN): drag a box over the defect and give it a
+name. The part type then
+- checks that place more strictly – the smallest increase at which the example is detected while none of the good
+  reference parts shows a defect there even with 20 % more (simulated: a corner radius 3 px too large, 0 → 100 %
+  detected at that corner, other corners unchanged, 0 false alarms in 20 good parts);
+- calls defects found there by this name;
+- keeps the picture as a test part that every later model update must still detect.
+If the example cannot be told apart from the good parts at that place (camera, light), this is reported and the
+marking is only used for naming. Marked defects are listed (and removed) in the setup area under *Models*.
+
 ## Running on the Raspberry Pi
 
 **Installation (once)** – Raspberry Pi OS (Bookworm or newer), project cloned or unzipped e.g. to `~/EdgeAI`. Step-by-step
@@ -392,6 +419,7 @@ qc/methods/                inspection methods with reference screening: base.py 
 qc/model.py                part type: training (with screening), inspection, fusion decision, save/load
 qc/inspection.py           several images per part: majority vote, or averaging for a resting part
 qc/lcd.py                  Grove-LCD RGB Backlight: piece counter + result next to the conveyor
+qc/database.py             SQLite database of every inspected part (parts overview, batches)
 qc/calibration.py          camera calibration: lens distortion, flat field, scale in mm
 qc/visualize.py            defect marking, heatmap
 qc/teach.py                teach-in session (reference images)

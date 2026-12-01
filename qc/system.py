@@ -41,11 +41,13 @@ from .calibration import Calibrator
 from .camera import CameraSource, FolderSource, SimulatorSource
 from .camera_setup import CameraSetup
 from .config import AppConfig
+from .database import Database
 from .drift import DriftMonitor
 from .improvement import ModelImprovement
-from .inspection import inspect_part, merge_still, resting
+from .inspection import assess, inspect_part, merge_still, resting
 from .lcd import PartDisplay
-from .model import MIN_REFERENCES, QCModel
+from .learning import KNOWN_BAD, LearningStore
+from .model import MIN_REFERENCES, QCModel, standalone_levels
 from .model_store import ModelStore
 from .results import OUTCOME_TEXT, ResultStore
 from .synthetic import PART_TYPES
@@ -96,7 +98,8 @@ class QCSystem:
         self.messages: deque[dict[str, Any]] = deque(maxlen=MESSAGES_KEPT)
         self.trigger = PartTrigger(cfg.trigger, cfg.localization)
         self.teach = TeachIn(cfg.target_reference_count, cfg.localization)
-        self.results = ResultStore(cfg.storage, cfg.localization.work_width)
+        self.db = Database(cfg.storage.database) if cfg.storage.database else None
+        self.results = ResultStore(cfg.storage, cfg.localization.work_width, self.db)
         self.drift = DriftMonitor(cfg.drift)
         self.cam = CameraSetup(camera, cfg, self.trigger, self.log, self._wait_frames, lambda: self.last_raw)
         self.preview_jpeg: bytes | None = None
@@ -585,6 +588,9 @@ class QCSystem:
         """Inspects one part (outside the lock – the UI stays responsive) and records the result."""
         ic = self.cfg.inspection
         res, idx = inspect_part(model, shots, ic.confirm_margin, ic.tie_is_nok)
+        mc = model.method_cfg
+        levels = standalone_levels(mc) if mc.decision == "fusion" else {}
+        assess(res, levels, ic.unsure_low, ic.unsure_high)
         if isinstance(self.camera, SimulatorSource):
             res.ground_truth = self.camera.current_defect or "ok"
         elif isinstance(self.camera, FolderSource):
@@ -593,7 +599,7 @@ class QCSystem:
             entry = self.results.add(res, shots[idx])
             if res.status != "NO_PART":
                 self.drift.update(res.measurements)
-            self.lcd.result(self.part_count, res.status)
+            self.lcd.result(self.part_count, res.status, res.unsure)
         return entry
 
     # ------------------------------------------------------------------ models
@@ -665,7 +671,10 @@ class QCSystem:
                 raise ValueError("Please stop the inspection first.")
             if not label.strip() and self.model is not None:
                 label = self.model.name
-            info = qa.create_archive(self.cfg.storage.results_dir, self.cfg.storage.archive_dir, label)
+            extra = {"parts.csv": self.db.export_csv(self.db.current_batch())} if self.db is not None else None
+            info = qa.create_archive(self.cfg.storage.results_dir, self.cfg.storage.archive_dir, label, extra)
+            if self.db is not None:
+                self.db.finish_batch(label, info["file"])
             self.results.reset()
             self.trigger.moving_captures = 0
             self.lcd.ready(0)
@@ -675,6 +684,117 @@ class QCSystem:
             f"Results archived as {info['file']} ({s['inspected']} parts, {s['nok']} NOK) – results folder cleared.",
         )
         return info
+
+    # ------------------------------------------------------------------ parts database
+    def part_image(self, part_id: int, kind: str) -> tuple[bytes, str] | None:
+        """Image of a part from the database: "marked" (with the defects) or "original" →
+        (bytes, mimetype). From the results folder, from the batch's ZIP archive after "Finish batch",
+        or – parts whose images were not saved – from the recent history in memory."""
+        if self.db is None or kind not in ("marked", "original"):
+            return None
+        row = self.db.part(part_id)
+        if row is None:
+            return None
+        rel = row.get(kind)
+        mime = "image/png" if (rel or "").endswith(".png") else "image/jpeg"
+        if rel:
+            path = Path(self.cfg.storage.results_dir) / rel
+            if path.is_file():
+                return path.read_bytes(), mime
+            if row.get("archive"):
+                data = qa.read_member(self.cfg.storage.archive_dir, row["archive"], f"results/{rel}")
+                if data is not None:
+                    return data, mime
+        entry = next((h for h in self.results.history if h.get("part_id") == part_id), None)
+        if entry is None:
+            return None
+        if kind == "marked" and entry["image_id"] in self.results.images:
+            return self.results.images[entry["image_id"]][0], "image/jpeg"
+        frame = self.results.frames.get(entry["image_id"])
+        if kind == "original" and frame is not None:
+            ok, buf = cv2.imencode(".png", frame)
+            return (buf.tobytes(), "image/png") if ok else None
+        return None
+
+    def _model_named(self, name: str) -> QCModel:
+        """The part type of that name (the active one if it is active)."""
+        if self.model is not None and self.model.name == name:
+            return self.model
+        slug = next((m["slug"] for m in self.models.list() if m["name"] == name), None)
+        if slug is None:
+            raise ValueError(f"The part type “{name}” no longer exists.")
+        return self.models.load(slug)
+
+    def mark_defect(self, part_id: int, box: list[float], label: str) -> dict[str, Any]:
+        """Parts overview: a defect marked by hand (box in the picture + name) on an inspected part.
+        The part type learns to check that place more strictly and calls defects there by that name;
+        the picture becomes a test part every later model update must still detect."""
+        if self.db is None:
+            raise ValueError("No parts database configured.")
+        row = self.db.part(part_id)
+        if row is None:
+            raise ValueError("Part not found.")
+        frame = self.part_frame(part_id)
+        if frame is None:
+            raise ValueError(
+                "The picture of this part was not kept (OK parts are only kept while they are in the recent "
+                "history). Inspect the part again and mark it right away."
+            )
+        if len(box) != 4:
+            raise ValueError("Box must be [x, y, width, height].")
+        model = self._model_named(str(row["model"]))
+        with self.lock:
+            self._require_idle()
+            self.mode = "training"
+        try:
+            rule = model.learn_defect(frame, (box[0], box[1], box[2], box[3]), label)
+            if model.path is not None:
+                info = {"defects": [rule["label"]], "box": list(box), "part_id": part_id}
+                rule["example"] = LearningStore(model.path).add(KNOWN_BAD, frame, info, self.cfg.learning.max_known_bad)
+            model.save_meta()
+        except Exception:
+            with self.lock:
+                self.mode = "idle"
+            raise
+        with self.lock:
+            self.mode = "idle"
+            if self.model is not None and self.model.name == model.name:
+                self.model = model
+        name = f"“{rule['label']}” on “{model.name}”"
+        if rule["detected_before"]:
+            self.log(
+                "ok", f"Defect {name} marked – it was already detected; defects there are now called by this name."
+            )
+        elif rule["factor"]:
+            self.log(
+                "ok",
+                f"Defect {name} learned: that place is now checked {rule['factor']:g}× more strictly – "
+                "the example is detected, the good reference parts stay OK.",
+            )
+        else:
+            self.log(
+                "warn",
+                f"Defect {name} could not be told apart from the normal variation of the good parts at that place "
+                "(camera, light or the marking). It is kept as a test part and used to name defects found there.",
+            )
+        return rule
+
+    def delete_defect_rule(self, slug: str, index: int) -> None:
+        """Removes a hand-marked defect type from a part type."""
+        model = self.model if self.model is not None and self.model.slug == slug else self.models.load(slug)
+        if not 0 <= index < len(model.rules):
+            raise ValueError("Marked defect not found.")
+        rule = model.rules.pop(index)
+        model.save_meta()
+        self.log("info", f"Marked defect “{rule['label']}” removed from “{model.name}”.")
+
+    def part_frame(self, part_id: int) -> np.ndarray | None:
+        """The original (working-size) image of a part from the database, or None."""
+        img = self.part_image(part_id, "original")
+        if img is None:
+            return None
+        frame = cv2.imdecode(np.frombuffer(img[0], np.uint8), cv2.IMREAD_COLOR)
+        return None if frame is None else resize_to_width(frame, self.cfg.localization.work_width)
 
     def reset_counts(self) -> None:
         """Resets counters and history (setup area)."""

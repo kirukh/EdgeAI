@@ -7,6 +7,7 @@ results folder is emptied for the next batch::
     data/archive/<batch-name>_<YYYY-MM-DD_HHMMSS>.zip
         summary.json          counts, defect types, models, time range
         summary.txt           the same, human-readable
+        parts.csv             every part of the batch from the parts database (part number, result, reason …)
         results/<date>/...    inspection_log.csv, feedback_log.csv, saved images
 """
 
@@ -151,8 +152,11 @@ def _summary_text(label: str, s: dict[str, Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def create_archive(results_dir: str | Path, archive_dir: str | Path, label: str = "") -> dict[str, Any]:
-    """Packs the results folder into a ZIP file and empties it afterwards."""
+def create_archive(
+    results_dir: str | Path, archive_dir: str | Path, label: str = "", extra: dict[str, str] | None = None
+) -> dict[str, Any]:
+    """Packs the results folder into a ZIP file and empties it afterwards. ``extra`` = further files
+    (name → text), e.g. the batch's rows of the parts database as ``parts.csv``."""
     results = Path(results_dir)
     if not has_results(results):
         raise ArchiveError("There are no results to archive.")
@@ -168,6 +172,8 @@ def create_archive(results_dir: str | Path, archive_dir: str | Path, label: str 
     with zipfile.ZipFile(tmp, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
         zf.writestr("summary.json", json.dumps(summary, indent=2, ensure_ascii=False))
         zf.writestr("summary.txt", _summary_text(label, summary))
+        for name, text in (extra or {}).items():
+            zf.writestr(name, text)
         for p in sorted(results.rglob("*")):
             if p.is_file():
                 zf.write(p, Path("results") / p.relative_to(results))
@@ -213,3 +219,16 @@ def archive_path(archive_dir: str | Path, name: str) -> Path:
 def delete_archive(archive_dir: str | Path, name: str) -> None:
     """Deletes one archive (setup area)."""
     archive_path(archive_dir, name).unlink()
+
+
+def read_member(archive_dir: str | Path, name: str, member: str) -> bytes | None:
+    """One file from an archive (e.g. a part image for the parts overview), or None."""
+    try:
+        path = archive_path(archive_dir, name)
+    except ArchiveError:
+        return None
+    try:
+        with zipfile.ZipFile(path) as zf:
+            return zf.read(member)
+    except (KeyError, OSError, zipfile.BadZipFile):
+        return None
