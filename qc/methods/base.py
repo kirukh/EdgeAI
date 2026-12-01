@@ -78,6 +78,9 @@ class MethodResult:
     channel: str = ""
     standalone: float = 1.0  # score this method needs to decide alone (fusion rule)
     decisive: bool = False  # did this method contribute to the NOK decision?
+    # what was measured, feature by feature (hole 1, outline, …) – lengths in px of the working image,
+    # tolerances already divided by the sensitivity; shown in the detail view of the parts overview
+    measurements: list[dict[str, Any]] = field(default_factory=list[Any])
 
     def to_dict(self) -> dict[str, Any]:
         """Result as a plain dict (log, UI)."""
@@ -90,6 +93,7 @@ class MethodResult:
             "channel": self.channel,
             "standalone": float(self.standalone),
             "decisive": bool(self.decisive),
+            "measurements": self.measurements,
         }
 
 

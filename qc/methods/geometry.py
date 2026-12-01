@@ -321,14 +321,65 @@ class GeometryMethod(Method):
         holes = self._holes(s)
         pairs, un_e, un_d = _match(self.exp_xy, self.exp_d, holes, self.scale)
         defects, worst = self._check_matched(holes, pairs, sens, mm_per_px)
-        relocated, un_e, un_d = self._check_relocated(holes, un_e, un_d, sens, mm_per_px)
-        defects += relocated + self._check_missing(s, un_e) + self._check_extra(holes, un_d, mm_per_px)
+        relocated, un_e, un_d, moved = self._check_relocated(holes, un_e, un_d, sens, mm_per_px)
+        missing = self._check_missing(s, un_e)
+        defects += relocated + missing + self._check_extra(holes, un_d, mm_per_px)
         outline_defects, outline_worst = self._check_outline(s, sens, mm_per_px)
         defects += outline_defects
         # missing/extra/relocated holes are always NOK, independent of the sensitivity
         presence = 2.0 if relocated or un_e or un_d else 0.0
         score = max(worst, outline_worst, presence)
-        return MethodResult(self.name, bool(score < 1.0 and not defects), float(score), defects)
+        res = MethodResult(self.name, bool(score < 1.0 and not defects), float(score), defects)
+        blind = {e for e, d in zip(un_e, missing, strict=True) if d.kind == "BLIND_HOLE"}
+        res.measurements = self._measurements(s, holes, pairs, moved, un_e, blind, un_d, sens, mm_per_px)
+        return res
+
+    def _measurements(
+        self,
+        s: AlignedPart,
+        holes: list[Hole],
+        pairs: list[tuple[int, int]],
+        moved: list[tuple[int, int]],
+        missing: list[int],
+        blind: set[int],
+        extra: list[int],
+        sens: float,
+        mm_per_px: float | None,
+    ) -> list[dict[str, Any]]:
+        """Every nominal hole: diameter and position against nominal and tolerance; extra holes; outline."""
+        out: list[dict[str, Any]] = []
+        found = dict(pairs) | dict(moved)
+        for e in range(len(self.exp_d)):
+            m: dict[str, Any] = {"feature": f"Hole {e + 1}", "kind": "hole", "x": float(self.exp_xy[e, 0]),
+                                 "y": float(self.exp_xy[e, 1]), "d_nominal": float(self.exp_d[e])}  # fmt: skip
+            m["d_tol"] = self._dia_tol(e, mm_per_px) / sens
+            m["pos_tol"] = self._pos_tol(e, mm_per_px) / sens
+            if e in found:
+                h = holes[found[e]]
+                pos = math.hypot(h.cx - self.exp_xy[e, 0], h.cy - self.exp_xy[e, 1])
+                a_err = abs(h.aspect - self.exp_aspect[e]) / self.exp_aspect[e]
+                a_tol = max(self.cfg.shape_tol_ratio, self.aspect_accept[e]) / sens
+                status = "ok"
+                if e in dict(moved) or pos > m["pos_tol"]:
+                    status = "position"
+                elif abs(h.eq_d - self.exp_d[e]) > m["d_tol"]:
+                    status = "diameter"
+                elif a_err > a_tol:
+                    status = "shape"
+                m.update(x=h.cx, y=h.cy, d=h.eq_d, d_dev=h.eq_d - self.exp_d[e], pos_dev=pos, status=status)
+                m.update(dx=h.cx - self.exp_xy[e, 0], dy=h.cy - self.exp_xy[e, 1], roundness=h.aspect)
+            else:
+                m["status"] = "blind" if e in blind else "missing"
+            out.append(m)
+        for j in extra:
+            h = holes[j]
+            out.append({"feature": "Extra hole", "kind": "hole", "x": h.cx, "y": h.cy, "d": h.eq_d, "status": "extra"})
+        outline = self._outline_diff(s)
+        area = max_component_area(outline)
+        tol = self.outline_min_area / sens
+        out.append({"feature": "Outline", "kind": "area", "area": area, "area_tol": tol,
+                    "status": "ok" if area < tol else "outline"})  # fmt: skip
+        return [{k: round(v, 3) if isinstance(v, float) else v for k, v in m.items()} for m in out]
 
     def _check_matched(
         self, holes: list[Hole], pairs: list[tuple[int, int]], sens: float, mm_per_px: float | None
@@ -362,11 +413,13 @@ class GeometryMethod(Method):
 
     def _check_relocated(
         self, holes: list[Hole], un_e: list[int], un_d: list[int], sens: float, mm_per_px: float | None
-    ) -> tuple[list[Defect], list[int], list[int]]:
+    ) -> tuple[list[Defect], list[int], list[int], list[tuple[int, int]]]:
         """A nominal hole without a match + an unmatched hole of the same size far away = position defect.
-        Returns (defects, still missing nominal holes, still unexplained detected holes)."""
+        Returns (defects, still missing nominal holes, still unexplained detected holes,
+        (nominal hole, detected hole) of the relocated ones)."""
         defects: list[Defect] = []
         missing, used = list(un_e), set()
+        moved: list[tuple[int, int]] = []
         for e in un_e:
             candidates = [
                 (math.hypot(holes[j].cx - self.exp_xy[e, 0], holes[j].cy - self.exp_xy[e, 1]), j)
@@ -378,12 +431,13 @@ class GeometryMethod(Method):
             dist, j = min(candidates)
             used.add(j)
             missing.remove(e)
+            moved.append((e, j))
             h, tol = holes[j], self._pos_tol(e, mm_per_px) / sens
             text = f"offset {_length(dist, mm_per_px)} (tolerance {_length(tol, mm_per_px)})"
             defects.append(
                 Defect("HOLE_POSITION", self.name, _box_around(h.cx, h.cy, h.eq_d), text, max(dist / tol, 2.0))
             )
-        return defects, missing, [j for j in un_d if j not in used]
+        return defects, missing, [j for j in un_d if j not in used], moved
 
     def _check_missing(self, s: AlignedPart, missing: list[int]) -> list[Defect]:
         """Nominal holes without see-through: an edge ring at the place = not drilled through."""

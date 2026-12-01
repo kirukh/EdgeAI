@@ -117,7 +117,12 @@ class PCAMethod(Method):
             if not defects:
                 defects.append(Defect("ANOMALY", self.name, bbox_from_mask(big >= np.max(big) * 0.9), "", score))
         heat = np.clip(big / (2 * thr), 0, 1).astype(np.float32)
-        return MethodResult(self.name, bool(score < 1.0), float(score), defects, heat)
+        res = MethodResult(self.name, bool(score < 1.0), float(score), defects, heat)
+        res.measurements = [
+            {"feature": "Overall appearance (ML)", "kind": "score", "value": round(float(rmap.max()), 4),
+             "tol": round(float(thr), 4), "status": "ok" if score < 1.0 else "anomaly"}
+        ]  # fmt: skip
+        return res
 
     def state(self) -> tuple[dict[str, Any], dict[str, np.ndarray]]:
         """Mean, principal components, threshold and accepted-residual map."""

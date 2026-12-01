@@ -254,7 +254,11 @@ field of view; the zoom of a part type is taken into account automatically. Abso
 
 **Parts overview** (`/parts`, button *📋 Parts* on the operator screen): every inspected part in a table – part
 number, time, part type, result, reason, how close to the limit – filtered by part type (all types inspected so far),
-result (OK / NOK / **unsure**) and batch. A click shows the marked picture, the defects and the score of every method.
+result (OK / NOK / **unsure**) and batch. A click opens the **detail view**: the marked picture (holes labelled
+H1, H2 …) and every measured value against its tolerance – per hole nominal/measured Ø and offset, per contour the
+largest edge deviation, roughness and chamfer band, surface and ML – in mm (calibrated camera) or px.
+
+![Detail view of a part](docs/screenshot_part_detail.png)
 
 **Unsure:** the highest score relative to the level at which that method decides lies between 80 % and 125 %
 (`inspection.unsure_low/high`). The part is still rated OK or NOK, but marked for a second look – orange on the

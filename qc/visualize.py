@@ -52,9 +52,14 @@ def heat_overlay(img: np.ndarray, heat: np.ndarray, strength: float = 0.6) -> np
 
 
 def annotate(
-    aligned: AlignedPart, ok: bool, defects: list[Defect], heat: np.ndarray | None
+    aligned: AlignedPart,
+    ok: bool,
+    defects: list[Defect],
+    heat: np.ndarray | None,
+    tags: list[tuple[float, float, str]] | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Returns (full image with markings, detail view of the aligned part)."""
+    """Returns (full image with markings, detail view of the aligned part). ``tags`` = small names at
+    canvas positions (e.g. "H1" at hole 1) – they match the rows of the measurement table."""
     frame = aligned.frame.copy()
     h, w = frame.shape[:2]
 
@@ -80,6 +85,10 @@ def annotate(
         x, y, bw, bh = d.bbox
         cv2.rectangle(detail, (x, y), (x + bw, y + bh), RED, 2, cv2.LINE_AA)
         _put_label(detail, f"{i}: {_ascii(d.label)}", (x, y - 4), (255, 255, 255), 0.42)
+
+    for tx, ty, text in tags or []:
+        p = _to_orig(np.array([[tx, ty]], np.float64), aligned.to_orig)[0]
+        _put_label(frame, text, (p[0] + 6, p[1] - 6), (240, 200, 60), 0.42)
 
     banner = "OK" if ok else "NOK"
     cv2.rectangle(frame, (0, 0), (110, 46), GREEN if ok else RED, cv2.FILLED)

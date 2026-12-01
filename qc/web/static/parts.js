@@ -49,30 +49,108 @@ async function load(append = false) {
   $("pInfo").textContent = `${rows.length} of ${c.total} shown – newest first`;
 }
 
+// ---------------------------------------------------------------- detail view of one part
+const STATUS_TEXT = { ok: ["OK", "good"], position: ["position", "bad"], diameter: ["diameter", "bad"], shape: ["shape", "bad"],
+  missing: ["missing", "bad"], blind: ["not through", "bad"], extra: ["extra hole", "bad"], outline: ["outline", "bad"],
+  contour: ["contour", "bad"], rough: ["not clean", "bad"], band: ["chamfer", "bad"], surface: ["deviation", "bad"], anomaly: ["anomaly", "bad"] };
+
+function unitMm() { return selected?.mm_per_px && $("dUnit").value === "mm"; }
+function len(px, digits = 2) {  // a length in the chosen unit
+  if (px == null) return "–";
+  return unitMm() ? `${(px * selected.mm_per_px).toFixed(digits + 1)} mm` : `${px.toFixed(digits)} px`;
+}
+function area(px) {
+  if (px == null) return "–";
+  return unitMm() ? `${(px * selected.mm_per_px ** 2).toFixed(2)} mm²` : `${Math.round(px)} px²`;
+}
+function signed(px) { return px == null ? "–" : (px >= 0 ? "+" : "−") + len(Math.abs(px)); }
+function stat(code) { const [t, c] = STATUS_TEXT[code] || [code, ""]; return `<span class="fb ${c}">${esc(t)}</span>`; }
+function pct(v, tol) {  // share of the tolerance used, as a small bar
+  if (v == null || !tol) return "";
+  const r = Math.abs(v) / tol, w = Math.min(100, r * 100);
+  return `<span class="p-bar ${r >= 1 ? "over" : r >= 0.8 ? "near" : ""}" title="${Math.round(r * 100)} % of the tolerance"><i style="width:${w}%"></i></span>`;
+}
+
+function measurementTables(methods) {
+  const all = methods.flatMap((m) => (m.measurements || []).map((x) => ({ ...x, method: m.method })));
+  if (!all.length) return `<p class="hint">No measured values stored for this part (inspected with an earlier version).</p>`;
+  const holes = all.filter((x) => x.kind === "hole"), edges = all.filter((x) => x.kind === "edge");
+  const rest = all.filter((x) => x.kind !== "hole" && x.kind !== "edge");
+  let html = "";
+  if (holes.length) html += `<h3>Holes <span class="hint">(H1, H2 … in the picture)</span></h3><table class="p-meas"><thead><tr>
+      <th>Hole</th><th>Ø nominal</th><th>Ø measured</th><th>Δ Ø</th><th>tol ±</th><th></th><th>Offset</th><th>tol</th><th></th><th>Status</th></tr></thead><tbody>` +
+    holes.map((h) => `<tr class="${h.status !== "ok" ? "bad" : ""}"><td>${esc(h.feature.replace("Hole ", "H"))}</td>
+      <td class="num">${len(h.d_nominal)}</td><td class="num">${len(h.d)}</td><td class="num">${signed(h.d_dev)}</td>
+      <td class="num">${len(h.d_tol)}</td><td>${pct(h.d_dev, h.d_tol)}</td>
+      <td class="num" title="${h.dx != null ? `x ${signed(h.dx)}, y ${signed(h.dy)}` : ""}">${len(h.pos_dev)}</td>
+      <td class="num">${len(h.pos_tol)}</td><td>${pct(h.pos_dev, h.pos_tol)}</td><td>${stat(h.status)}</td></tr>`).join("") + "</tbody></table>";
+  if (edges.length) html += `<h3>Edges <span class="hint">(largest value along each contour)</span></h3><table class="p-meas"><thead><tr>
+      <th>Contour</th><th title="Edge position against the nominal contour (+ material standing proud, − missing)">Contour</th><th>tol</th><th></th>
+      <th title="Jitter of the edge (RMS)">Roughness</th><th>tol</th><th></th><th title="Brightness of the band behind the edge, share of the part contrast">Chamfer band</th><th>tol</th><th></th><th>Status</th></tr></thead><tbody>` +
+    edges.map((e) => `<tr class="${e.status !== "ok" ? "bad" : ""}"><td>${esc(e.feature.replace(" edge", ""))}</td>
+      <td class="num">${signed(e.contour)}</td><td class="num">${len(e.contour_tol)}</td><td>${pct(e.contour, e.contour_tol)}</td>
+      <td class="num">${len(e.rough)}</td><td class="num">${len(e.rough_tol)}</td><td>${pct(e.rough, e.rough_tol)}</td>
+      <td class="num">${(e.band * 100).toFixed(1)} %</td><td class="num">${(e.band_tol * 100).toFixed(1)} %</td><td>${pct(e.band, e.band_tol)}</td>
+      <td>${stat(e.status)}</td></tr>`).join("") + "</tbody></table>";
+  if (rest.length) html += `<h3>Surface and outline</h3><table class="p-meas"><thead><tr><th>Check</th><th>Measured</th><th>Limit</th><th></th><th>Status</th></tr></thead><tbody>` +
+    rest.map((x) => x.kind === "area"
+      ? `<tr class="${x.status !== "ok" ? "bad" : ""}"><td>${esc(x.feature)}</td><td class="num" title="largest deviating area">${area(x.area)}</td>
+         <td class="num">${area(x.area_tol)}</td><td>${pct(x.area, x.area_tol)}</td><td>${stat(x.status)}</td></tr>`
+      : `<tr class="${x.status !== "ok" ? "bad" : ""}"><td>${esc(x.feature)}</td><td class="num">${x.value.toFixed(3)}</td>
+         <td class="num">${x.tol.toFixed(3)}</td><td>${pct(x.value, x.tol)}</td><td>${stat(x.status)}</td></tr>`).join("") + "</tbody></table>";
+  return html;
+}
+
+function renderDetail() {
+  const p = selected;
+  $("dTitle").textContent = `Part ${p.id} · ${p.model}`;
+  $("dBadge").innerHTML = resultBadge(p);
+  $("dUnitWrap").classList.toggle("hidden", !p.mm_per_px);
+  const fb = p.feedback ? esc(p.feedback.replace("_", " ")) : "–";
+  $("dSummary").innerHTML = [
+    ["Time", esc((p.time || "").replace("T", " ").slice(0, 19))], ["Part type", `${esc(p.model)} · version ${p.model_version ?? "–"}`],
+    ["Result", `${esc(p.status)}${p.unsure ? " · unsure" : ""}`], ["Reason", esc(p.reason || "–")],
+    ["Closest to the limit", p.margin != null && ["OK", "NOK"].includes(p.status) ? `${p.margin > 2 ? "> 200" : Math.round(p.margin * 100)} % of the decision level` : "–"],
+    ["Pictures", esc(p.shots || "–")], ["Scale", p.mm_per_px ? `${p.mm_per_px.toFixed(4)} mm/px` : "pixels (camera not calibrated)"],
+    ["Supervisor", fb], ["Inspection time", p.duration_ms != null ? `${Math.round(p.duration_ms)} ms` : "–"],
+  ].map(([k, v]) => `<span>${k}</span><span>${v}</span>`).join("");
+  $("dDefectsWrap").classList.toggle("hidden", !(p.defects || []).length);
+  $("dDefects").innerHTML = (p.defects || []).map((d) => `<li><b>${esc(d.label)}</b> ${esc(d.detail || "")}</li>`).join("");
+  $("dMeasure").innerHTML = measurementTables(p.methods || []);
+  $("dScores").innerHTML = (p.methods || []).length ? `<table class="p-scores"><thead><tr><th>Method</th>
+      <th title="Score relative to the method's tolerance (100 % = at the limit)">Score</th><th>Decides alone at</th></tr></thead><tbody>` +
+    p.methods.map((m) => `<tr class="${m.decisive ? "dec" : ""}"><td>${esc(m.label)}</td>
+      <td class="num">${m.score > 9.99 ? "> 999" : Math.round(m.score * 100)} %</td><td class="num">${Math.round(m.standalone * 100)} %</td></tr>`).join("") +
+    "</tbody></table>" : "";
+}
+
 async function show(id) {
   const r = await fetch(`api/parts/${id}`);
   if (!r.ok) return;
   selected = await r.json();
   stopMarking();
   document.querySelectorAll("#pRows tr").forEach((tr) => tr.classList.toggle("sel", +tr.dataset.id === id));
-  $("dTitle").textContent = `Part ${selected.id} · ${selected.model}`;
-  $("dHint").textContent = `${(selected.time || "").replace("T", " ").slice(0, 19)} · ${selected.reason || selected.status}` +
-    (selected.shots ? ` · shots ${selected.shots}` : "");
+  $("pDetail").classList.remove("hidden");
+  document.body.classList.add("p-noscroll");
+  renderDetail();
   const img = $("dImg");
+  $("dNoImg").textContent = "";
   img.onload = () => { $("dImgWrap").classList.remove("hidden"); $("dActions").classList.remove("hidden"); };
   img.onerror = () => {
     $("dImgWrap").classList.add("hidden");
     $("dActions").classList.add("hidden");
-    $("dHint").textContent += " · picture not kept (OK parts only while they are in the recent history)";
+    $("dNoImg").textContent = "Picture not kept – OK parts are only kept while they are in the recent history " +
+      "(or with storage.save_ok_images). The measured values are below.";
   };
   img.src = `api/parts/${id}/marked.img?t=${Date.now()}`;
   $("dOrig").href = `api/parts/${id}/original.img`;
-  $("dDefects").innerHTML = (selected.defects || []).map((d) => `<li><b>${esc(d.label)}</b> ${esc(d.detail || "")}</li>`).join("");
-  $("dScores").innerHTML = (selected.methods || []).length ? `<table class="p-scores"><thead><tr><th>Method</th>
-      <th title="Score relative to the method's tolerance (100 % = at the limit)">Score</th><th>Decides alone at</th></tr></thead><tbody>` +
-    selected.methods.map((m) => `<tr class="${m.decisive ? "dec" : ""}"><td>${esc(m.label)}</td>
-      <td class="num">${m.score > 9.99 ? "> 999" : Math.round(m.score * 100)} %</td><td class="num">${Math.round(m.standalone * 100)} %</td></tr>`).join("") +
-    "</tbody></table>" : "";
+  const i = rows.findIndex((x) => x.id === id);
+  $("dPrev").disabled = i <= 0; $("dNext").disabled = i < 0 || i >= rows.length - 1;
+}
+function closeDetail() { $("pDetail").classList.add("hidden"); document.body.classList.remove("p-noscroll"); stopMarking(); }
+function step(d) {
+  const i = rows.findIndex((x) => x.id === selected?.id);
+  if (i >= 0 && rows[i + d]) show(rows[i + d].id);
 }
 
 // ---------------------------------------------------------------- marking a defect (drag a box)
@@ -160,6 +238,16 @@ $("pMore").onclick = () => load(true);
 $("dMark").onclick = startMarking;
 $("dCancel").onclick = stopMarking;
 $("dSave").onclick = save;
+$("dBack").onclick = closeDetail;
+$("dPrev").onclick = () => step(-1);
+$("dNext").onclick = () => step(1);
+$("dUnit").onchange = renderDetail;
+document.addEventListener("keydown", (e) => {
+  if ($("pDetail").classList.contains("hidden") || e.target.tagName === "INPUT") return;
+  if (e.key === "Escape") closeDetail();
+  if (e.key === "ArrowLeft") step(-1);
+  if (e.key === "ArrowRight") step(1);
+});
 const cv = $("dCanvas");
 cv.addEventListener("mousedown", onDown); cv.addEventListener("mousemove", onMove); window.addEventListener("mouseup", onUp);
 cv.addEventListener("touchstart", onDown, { passive: false }); cv.addEventListener("touchmove", onMove, { passive: false });
@@ -170,7 +258,7 @@ window.addEventListener("touchend", onUp);
   await load();
   // the current batch grows while parts are inspected – refresh unless a defect is being marked
   setInterval(async () => {
-    if ($("fBatch").value !== "current" || !$("dCanvas").classList.contains("hidden") || document.hidden) return;
+    if ($("fBatch").value !== "current" || !$("pDetail").classList.contains("hidden") || document.hidden) return;
     const before = rows[0]?.id;
     await load();
     if (rows[0]?.id !== before) loadFilters();

@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.9.0 – detail view of a part with every measured value (2026-12-01)
+
+- **Detail view** in the parts overview: a click on a part opens it full-screen – large marked picture (holes
+  labelled H1, H2 …), summary, defects, and tables of **every measured value**, in **mm** (calibrated camera, unit
+  switch) or px:
+  - holes: nominal and measured Ø, Δ Ø, offset from the nominal position (x/y as tooltip), each with its tolerance
+    and a bar showing how much of the tolerance is used;
+  - edges per contour (outline, each cut-out): largest contour deviation (+ proud / − missing), roughness and
+    chamfer band, each with its tolerance;
+  - surface comparison and ML: largest deviating area / residual against the limit.
+  ◀ ▶ (or arrow keys) step through the list, Esc closes.
+- The methods return what they measured (`MethodResult.measurements`); stored with every part in the database
+  (`methods` column) together with the scale (`mm_per_px`, added to existing databases automatically).
+
 ## 2.8.0 – parts database, parts overview, unsure results, defects marked by hand (2026-12-01)
 
 - **SQLite database** (`qc/database.py`, `storage.database` = `data/qc.sqlite`): every inspected part is a row

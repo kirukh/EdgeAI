@@ -97,7 +97,12 @@ class DiffMethod(Method):
         ]
         score = largest / min_area  # the largest region – defect or not
         heat = np.clip(z / (2 * zt), 0, 1).astype(np.float32)
-        return MethodResult(self.name, not defects, float(score), defects, heat)
+        res = MethodResult(self.name, not defects, float(score), defects, heat)
+        res.measurements = [
+            {"feature": "Surface (image comparison)", "kind": "area", "area": round(float(largest), 1),
+             "area_tol": round(float(min_area), 1), "status": "ok" if not defects else "surface"}
+        ]  # fmt: skip
+        return res
 
     def state(self) -> tuple[dict[str, Any], dict[str, np.ndarray]]:
         """Mean, spread and region image, minimum area, accepted-deviation map."""

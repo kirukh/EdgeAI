@@ -18,6 +18,24 @@ from qc.model import InspectionResult, QCModel
 
 
 # ------------------------------------------------------------------ database
+def test_database_of_an_earlier_version_gets_the_new_columns(tmp_path):
+    import sqlite3
+
+    path = tmp_path / "old.sqlite"
+    con = sqlite3.connect(path)
+    from qc.database import SCHEMA
+
+    old = SCHEMA.replace(
+        ",\n    mm_per_px     REAL                    -- scale of the measurements (NULL = pixels only)", ""
+    )
+    assert "mm_per_px" not in old
+    con.executescript(old)
+    con.close()
+    db = Database(path)
+    pid = db.add_part({"time": "t", "model": "Plate", "status": "OK", "mm_per_px": 0.05})
+    assert db.part(pid)["mm_per_px"] == 0.05
+
+
 def test_database_filters_batches_and_export(tmp_path):
     db = Database(tmp_path / "qc.sqlite")
     rows = [("Plate", "OK", 0), ("Plate", "NOK", 0), ("Plate", "OK", 1), ("Bracket", "NOK", 1), ("Bracket", "OK", 0)]
@@ -102,6 +120,14 @@ def test_every_part_goes_into_the_database_and_the_overview(make_system):
     assert c.get(f"/api/parts/{nok[0]['id']}/marked.img").status_code == 200
     assert c.get(f"/api/parts/{nok[0]['id']}").json["defects"]
     assert c.get("/api/parts?status=bogus").status_code == 400
+    # measured values of every feature are stored for the detail view
+    detail = c.get(f"/api/parts/{nok[0]['id']}").json
+    geo = next(m for m in detail["methods"] if m["method"] == "geometry")["measurements"]
+    holes = [m for m in geo if m["feature"].startswith("Hole ")]
+    assert holes and all({"d_nominal", "d_tol", "pos_tol", "status"} <= h.keys() for h in holes)
+    edge = next(m for m in detail["methods"] if m["method"] == "edge")["measurements"]
+    assert edge[0]["feature"] == "Outline edge" and {"contour", "contour_tol", "rough", "band"} <= edge[0].keys()
+    assert "mm_per_px" in detail
     assert c.get("/parts").status_code == 200 and b"Parts overview" in c.get("/parts").data
     # feedback reaches the database
     s.feedback(s.results.history[0]["image_id"], "nok")

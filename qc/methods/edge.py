@@ -282,7 +282,39 @@ class EdgeMethod(Method):
             hit = self._along(core.astype(np.float64), maximum_filter1d, self._run(f)) > 0
             defects += self._defects(f, ratios[f], hit, signed, mm_per_px)
         defects.sort(key=lambda d: -d.severity)
-        return MethodResult(self.name, not defects, score, defects)
+        res = MethodResult(self.name, not defects, score, defects)
+        res.measurements = self._measurements(raw, signed, ratios, sens)
+        return res
+
+    def _measurements(
+        self, raw: dict[str, np.ndarray], signed: np.ndarray, ratios: dict[str, np.ndarray], sens: float
+    ) -> list[dict[str, Any]]:
+        """Per contour (outline, cut-outs): largest contour deviation, roughness and chamfer-band deviation,
+        each at the place where it is closest to its tolerance."""
+        out = []
+        n_cut = 0
+        held = {f: self._along(ratios[f], minimum_filter1d, self._run(f)) for f in FEATURES}  # kept over a run
+        for k in range(int(self.seg.max()) + 1):
+            idx = np.flatnonzero(self.seg == k)
+            if self.outer[idx[0]]:
+                name = "Outline edge"
+            else:
+                n_cut += 1
+                name = f"Cut-out {n_cut} edge"
+            m: dict[str, Any] = {"feature": name, "kind": "edge"}
+            for f, key in (("shape", "contour"), ("rough", "rough"), ("band", "band")):
+                i = idx[int(np.argmax(ratios[f][idx]))]
+                value = float(signed[i]) if f == "shape" else float(raw[f][i])
+                m[key] = round(value, 3)
+                m[f"{key}_tol"] = round(float(self.tol[f][i] / sens), 3)
+                m[f"{key}_ratio"] = round(float(held[f][idx].max()), 3)
+            p = self.pts[idx[int(np.argmax(ratios["shape"][idx]))]]
+            m["x"], m["y"] = round(float(p[0]), 1), round(float(p[1]), 1)
+            worst = max(m["contour_ratio"], m["rough_ratio"], m["band_ratio"])
+            m["status"] = "ok" if worst < 1.0 else ("contour" if worst == m["contour_ratio"] else
+                                                     "rough" if worst == m["rough_ratio"] else "band")  # fmt: skip
+            out.append(m)
+        return out
 
     def _defects(
         self, f: str, ratio: np.ndarray, hit: np.ndarray, signed: np.ndarray, mm_per_px: float | None

@@ -79,6 +79,7 @@ class InspectionResult:
     reason: str = ""  # short plain-language reason (defects, or what is close to the limit)
     part_id: int | None = None  # number in the parts database
     rule_hit: bool = False  # a defect type marked by hand was found (a definite NOK, never "unsure")
+    mm_per_px: float | None = None  # scale of the measurements (None = only pixels)
 
     @property
     def ok(self) -> bool:
@@ -103,6 +104,7 @@ class InspectionResult:
             "margin": round(float(self.margin), 3),
             "reason": self.reason,
             "part_id": self.part_id,
+            "mm_per_px": self.mm_per_px,
         }
 
 
@@ -478,11 +480,18 @@ class QCModel:
             worst=max((r.score for r in decisive), default=0.0),
             model_version=self.version,
             rule_hit=bool(self.rules and marked),
+            mm_per_px=self.mm_per_px,
         )
         if visualize:
             heats = [r.heatmap for r in decisive if r.heatmap is not None]
             heat = np.max(np.stack(heats), axis=0) if heats else None
-            res.overlay, res.detail = annotate(an.aligned, ok, shown, heat)
+            tags = [
+                (float(m["x"]), float(m["y"]), f"H{m['feature'].split()[-1]}")
+                for r in an.results
+                for m in r.measurements
+                if m.get("kind") == "hole" and m["feature"].startswith("Hole ")
+            ]
+            res.overlay, res.detail = annotate(an.aligned, ok, shown, heat, tags)
         res.time_ms = (time.perf_counter() - t0) * 1000
         return res
 

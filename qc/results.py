@@ -60,6 +60,7 @@ def _record(res: InspectionResult, marked: str | None, original: str | None) -> 
         "original": original,
         "ground_truth": res.ground_truth,
         "image_id": res.image_id,
+        "mm_per_px": res.mm_per_px,
     }
 
 

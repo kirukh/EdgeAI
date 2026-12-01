@@ -220,3 +220,22 @@
                   background: var(--card); color: var(--ink); }
   .s-top a.btn { background: transparent; color: var(--bar-ink); border-color: var(--bar-line); }
   .p-scores { margin-top: 8px; } .p-scores tr.dec td { color: var(--nok); font-weight: 650; }
+  .p-main { grid-template-columns: 1fr; }
+  .p-scroll { max-height: none; }
+  .p-overlay { position: fixed; inset: 0; z-index: 15; background: var(--bg); display: flex; flex-direction: column; }
+  .p-ovbar { display: flex; align-items: center; gap: 12px; padding: 10px 20px; background: var(--bar); color: var(--bar-ink);
+             border-bottom: 3px solid var(--signal); }
+  .p-ovbar h2 { margin: 0; font: 650 16px var(--sans); }
+  .p-ovbar .grow { flex: 1; }
+  .p-ovbar button { background: transparent; color: var(--bar-ink); border-color: var(--bar-line); }
+  .p-ovbody { flex: 1; overflow: auto; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(380px, 1fr); gap: 18px; padding: 16px 20px; }
+  @media (max-width: 980px) { .p-ovbody { grid-template-columns: 1fr; } }
+  .p-ovdata h3 { font: 650 11.5px/1.4 var(--mono); text-transform: uppercase; letter-spacing: 1px; color: var(--muted); margin: 16px 0 6px; }
+  .kv-grid { display: grid; grid-template-columns: max-content 1fr; gap: 3px 14px; font-size: 13px; }
+  .kv-grid span:nth-child(odd) { color: var(--muted); }
+  .p-meas { font-size: 12.5px; } .p-meas td, .p-meas th { padding: 4px 6px; white-space: nowrap; }
+  .p-meas tr.bad td:first-child { box-shadow: inset 3px 0 0 var(--nok); }
+  .p-bar { display: inline-block; width: 46px; height: 7px; background: var(--chip); border-radius: 4px; overflow: hidden; vertical-align: middle; }
+  .p-bar i { display: block; height: 100%; background: var(--ok); }
+  .p-bar.near i { background: var(--warn); } .p-bar.over i { background: var(--nok); }
+  body.p-noscroll { overflow: hidden; }

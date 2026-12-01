@@ -54,7 +54,8 @@ CREATE TABLE IF NOT EXISTS parts (
     original      TEXT,
     ground_truth  TEXT,
     feedback      TEXT,
-    image_id      TEXT
+    image_id      TEXT,
+    mm_per_px     REAL                    -- scale of the measurements (NULL = pixels only)
 );
 CREATE INDEX IF NOT EXISTS parts_model ON parts(model);
 CREATE INDEX IF NOT EXISTS parts_batch ON parts(batch_id);
@@ -86,6 +87,10 @@ class Database:
         with self._lock, self._db:
             self._db.execute("PRAGMA journal_mode=WAL")  # readers do not block the inspection
             self._db.executescript(SCHEMA)
+            have = {r["name"] for r in self._db.execute("PRAGMA table_info(parts)")}
+            for column, kind in MIGRATIONS:  # databases created by an earlier version get the new columns
+                if column not in have:
+                    self._db.execute(f"ALTER TABLE parts ADD COLUMN {column} {kind}")
 
     def close(self) -> None:
         """Closes the database file."""
@@ -205,9 +210,11 @@ class Database:
         return [dict(r) for r in rows]
 
 
+MIGRATIONS = [("mm_per_px", "REAL")]  # (column, type) added after the first version of the database
+
 PART_COLUMNS = {
     "batch_id", "time", "model", "model_version", "status", "unsure", "margin", "reason", "defects", "methods",
-    "shots", "duration_ms", "marked", "original", "ground_truth", "feedback", "image_id",
+    "shots", "duration_ms", "marked", "original", "ground_truth", "feedback", "image_id", "mm_per_px",
 }  # fmt: skip
 
 

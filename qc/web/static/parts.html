@@ -36,35 +36,55 @@
     </div>
   </section>
 
-  <section class="card p-detail" id="pDetail">
-    <h2 id="dTitle">Select a part</h2>
-    <p class="hint" id="dHint">Click a row to see the picture, the defects and the measured values.</p>
-    <div class="p-img hidden" id="dImgWrap">
-      <img id="dImg" alt="Inspected part">
-      <canvas id="dCanvas" class="hidden"></canvas>
-    </div>
-    <ol class="defects" id="dDefects"></ol>
-    <div class="scores" id="dScores"></div>
-    <div class="row hidden" id="dActions" style="margin-top:10px">
-      <button class="primary" id="dMark">✎ Mark a defect</button>
-      <a class="btn small" id="dOrig" target="_blank" rel="noopener">Original picture</a>
-    </div>
-    <div class="p-mark hidden" id="dMarkBox">
-      <p class="hint" style="margin-top:0"><b>Drag a box</b> over the defect in the picture, give it a name and save.
-        The part type then checks that place more strictly and calls defects there by this name. The picture becomes a
-        test part: every later model update must still find it.</p>
-      <label class="settings">Name of the defect
-        <input id="dLabel" list="dLabels" placeholder="e.g. edge too long, burr in hole 2">
-        <datalist id="dLabels"></datalist>
-      </label>
-      <div class="row" style="margin-top:8px">
-        <button class="primary" id="dSave" disabled>Save marked defect</button>
-        <button id="dCancel">Cancel</button>
-        <span class="hint" id="dBoxInfo"></span>
+</main>
+
+<!-- detail view of one part: opens over the list -->
+<div class="p-overlay hidden" id="pDetail">
+  <div class="p-ovbar">
+    <button class="small" id="dBack">← Back to the list</button>
+    <h2 id="dTitle">Part</h2>
+    <span id="dBadge"></span>
+    <span class="grow"></span>
+    <label class="p-filter hidden" id="dUnitWrap">Units
+      <select id="dUnit"><option value="mm">mm</option><option value="px">px</option></select></label>
+    <button class="small" id="dPrev" title="Newer part (←)">◀</button>
+    <button class="small" id="dNext" title="Older part (→)">▶</button>
+  </div>
+  <div class="p-ovbody">
+    <div class="p-ovimg">
+      <div class="p-img hidden" id="dImgWrap">
+        <img id="dImg" alt="Inspected part">
+        <canvas id="dCanvas" class="hidden"></canvas>
+      </div>
+      <p class="hint" id="dNoImg"></p>
+      <div class="row hidden" id="dActions" style="margin-top:10px">
+        <button class="primary" id="dMark">✎ Mark a defect</button>
+        <a class="btn small" id="dOrig" target="_blank" rel="noopener">Original picture</a>
+      </div>
+      <div class="p-mark hidden" id="dMarkBox">
+        <p class="hint" style="margin-top:0"><b>Drag a box</b> over the defect in the picture, give it a name and save.
+          The part type then checks that place more strictly and calls defects there by this name. The picture becomes a
+          test part: every later model update must still find it.</p>
+        <label class="settings">Name of the defect
+          <input id="dLabel" list="dLabels" placeholder="e.g. edge too long, burr in hole 2">
+          <datalist id="dLabels"></datalist>
+        </label>
+        <div class="row" style="margin-top:8px">
+          <button class="primary" id="dSave" disabled>Save marked defect</button>
+          <button id="dCancel">Cancel</button>
+          <span class="hint" id="dBoxInfo"></span>
+        </div>
       </div>
     </div>
-  </section>
-</main>
+    <div class="p-ovdata">
+      <div class="kv-grid" id="dSummary"></div>
+      <div id="dDefectsWrap"><h3>Defects</h3><ol class="defects" id="dDefects"></ol></div>
+      <div id="dMeasure"></div>
+      <h3>Methods</h3>
+      <div id="dScores"></div>
+    </div>
+  </div>
+</div>
 
 <div class="modal hidden" id="pinModal">
   <div class="card">
