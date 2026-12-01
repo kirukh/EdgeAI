@@ -7,7 +7,6 @@ document.querySelectorAll(".tabs button").forEach((b) => b.onclick = () => {
 });
 try { const t = localStorage.getItem("qc-tab"); if (t) document.querySelector(`.tabs button[data-tab="${t}"]`)?.click(); } catch (e) {}
 
-const METHOD_KEYS = ["geometry", "diff", "pca"];
 
 // ---------------------------------------------------------------- result
 function showResult(r) {
@@ -68,7 +67,10 @@ function render(s) {
   $("banner").classList.toggle("hidden", !banner.length);
 
   $("triggerHint").textContent = s.continuous
-    ? (s.mode === "idle" ? "Trigger inactive (start learning or inspection mode first)" : s.armed ? "Trigger armed – waiting for the next part" : "Part captured – waiting until it leaves the image")
+    ? (s.mode === "idle" ? "Trigger inactive (start learning or inspection mode first)"
+      : s.trigger_mode === "manual" ? "Manual check – lay a part under the camera and press “Manual capture”"
+      : s.armed ? (s.trigger_mode === "still" ? "Trigger armed – waiting for a part to stop in the centre" : "Trigger armed – waiting for the next part")
+      : "Part captured – waiting until it leaves the image")
     : "Image folder: automatic in inspection mode, click to capture in learning mode";
   $("btnCapture").disabled = !["learning", "inspecting"].includes(s.mode);
 
@@ -84,6 +86,13 @@ function render(s) {
   const cst = s.camera_state || {};
   $("camInfo").textContent = (s.camera_info || s.camera) + (cst.exposure_us ? ` · now: exposure ${(cst.exposure_us / 1000).toFixed(2)} ms, gain ${(+cst.gain).toFixed(2)}` : "")
     + ` · zoom ${cst.zoom}× · belt axis ${cst.axis}` + (cst.auto ? " (automatic camera profile of this part)" : "");
+  if (document.activeElement !== $("beltAxis")) $("beltAxis").value = cst.axis || "x";
+  if (document.activeElement !== $("trigMode")) $("trigMode").value = s.trigger_mode || "pass";
+  renderCalib(s.calibration);
+  for (const id of ["beltAxis", "trigMode"]) {
+    $(id).disabled = s.mode !== "idle";
+    $(id).title = s.mode !== "idle" ? "Stop the inspection / teach-in first" : "";
+  }
   const fa = s.focus_assist;
   $("btnFocus").textContent = fa ? "Focus assistant off" : "Focus assistant on";
   $("btnFocus").className = fa ? "" : "primary";
@@ -149,7 +158,7 @@ async function loadModels() {
   const active = status?.model?.slug;
   $("models").innerHTML = models.length ? models.map((m) => {
     const meth = m.methods.map((x) => esc(opts.methods[x] || x)).join(", ");
-    const sens = METHOD_KEYS.map((k) => `<span>${esc(opts.methods[k])}</span>
+    const sens = m.methods.map((k) => `<span>${esc(opts.methods[k])}</span>
         <input type="range" min="0.5" max="2" step="0.05" value="${m.sensitivity[k] ?? 1}" data-sens="${k}" data-s="${m.slug}">
         <span id="sv-${m.slug}-${k}">×${(m.sensitivity[k] ?? 1).toFixed(2)}</span>`).join("");
     const excl = m.excluded.length ? ` · reference(s) ${m.excluded.map((i) => i + 1).join(", ")} left out` : "";
@@ -159,6 +168,7 @@ async function loadModels() {
         · ${m.mm_per_px ? `${m.mm_per_px.toFixed(4)} mm/px` : "px"} · ${m.created.replace("T", " ")}</div>
       <div class="sens">${sens}</div>
       ${improvementCard(m)}
+      ${rulesCard(m)}
       <div class="row" style="margin-top:8px">
         <button class="small" data-a="sens" data-s="${m.slug}">Save sensitivity</button>
         <button class="small" data-a="report" data-s="${m.slug}">Training report</button>
@@ -168,6 +178,15 @@ async function loadModels() {
 }
 
 // Continuous improvement (qc/learning.py): accepted parts waiting, test parts, version history
+function rulesCard(m) {
+  const rules = m.rules || [];
+  if (!rules.length) return "";
+  const what = (r) => r.detected_before ? "already detected – named" : r.factor ? `checked ${r.factor}× more strictly there` : "not separable – only named";
+  return `<div class="hint" style="margin-top:8px"><b>Defects marked by hand</b> (Parts overview):</div>` + rules.map((r, i) =>
+    `<div class="row" style="margin-top:2px"><span>${esc(r.label)}</span><span class="hint">${what(r)}</span>
+       <button class="small" data-a="rule-del" data-s="${m.slug}" data-i="${i}">Remove</button></div>`).join("");
+}
+
 function improvementCard(m) {
   const running = status?.improvement?.running;
   const hist = (m.history || []).slice(-5).reverse().map((h) => `<div class="res good">v${h.version_after} · ${h.time.replace("T", " ").slice(0, 16)}
@@ -222,15 +241,43 @@ $("models").addEventListener("click", async (e) => {
     await api(`api/models/${slug}/waiting/${encodeURIComponent(b.dataset.n)}`, "DELETE"); lastModelsKey = "";
   } else if (b.dataset.a === "undo" && confirm("Go back to the previous version of this model? (This can be undone the same way.)")) {
     await api(`api/models/${slug}/undo`, "POST"); lastModelsKey = ""; toast("Previous version restored", "ok");
+  } else if (b.dataset.a === "rule-del" && confirm("Remove this marked defect? The place is then checked as before.")) {
+    await api(`api/models/${slug}/rules/${b.dataset.i}`, "DELETE"); lastModelsKey = "";
   } else if (b.dataset.a === "delete" && confirm("Really delete this model?")) {
     await api(`api/models/${slug}`, "DELETE"); lastModelsKey = "";
   }
 });
 
+// ---------------------------------------------------------------- camera calibration
+function renderCalib(c) {
+  if (!c) return;
+  $("calSupport").textContent = c.supported ? "" : "(only for USB cameras)";
+  for (const id of ["calView", "calLensBtn", "calScaleBtn", "calFlatBtn", "calRemove"]) $(id).disabled = !c.supported;
+  $("calLens").textContent = c.lens ? `corrected – error ${c.lens.rms_px.toFixed(2)} px (${c.lens.views} pictures)` : "not corrected";
+  $("calFlat").textContent = c.flat ? "recorded" : "not recorded";
+  $("calScale").textContent = c.mm_per_px ? `${c.mm_per_px.toFixed(4)} mm per camera pixel` : "not measured (dimensions in px)";
+  const v = c.session;
+  $("calViews").textContent = v.views ? `${v.views} picture(s), at least ${v.needed} – picture area covered ${Math.round(v.coverage * 100)} %` : "";
+  $("calLensBtn").disabled = !c.supported || v.views < v.needed;
+}
+async function calib(action, extra = {}) {
+  const square = +$("calSquare").value;
+  const r = await api(`api/calibration/${action}`, "POST", { square_mm: square, ...extra });
+  renderCalib(r.calibration);
+  return r;
+}
+$("calView").onclick = () => calib("view").then(() => toast("Board found – next position", "ok"));
+$("calLensBtn").onclick = () => calib("lens").then((r) => toast(`Lens corrected (error ${r.calibration.lens.rms_px.toFixed(2)} px)`, "ok"));
+$("calScaleBtn").onclick = () => calib("scale").then((r) => toast(`Scale: ${r.calibration.mm_per_px.toFixed(4)} mm/px`, "ok"));
+$("calFlatBtn").onclick = () => calib("flat").then(() => toast("Flat field recorded", "ok"));
+$("calRemove").onclick = () => confirm("Remove the whole camera calibration?") && calib("remove", { what: "all" });
+
 // ---------------------------------------------------------------- actions
 $("btnCapture").onclick = () => api("api/capture", "POST");
 $("btnReset").onclick = () => api("api/counters/reset", "POST").then(() => { lastImageId = null; $("history").innerHTML = ""; });
 $("btnFocus").onclick = () => api("api/focus", "POST", { on: !status.focus_assist });
+$("trigMode").onchange = (e) => api("api/trigger-mode", "POST", { mode: e.target.value }).catch(() => { e.target.value = status.trigger_mode || "pass"; });
+$("beltAxis").onchange = (e) => api("api/belt-axis", "POST", { axis: e.target.value }).catch(() => { e.target.value = status.camera_state?.axis || "x"; });
 $("simLight").onchange = (e) => api("api/sim", "POST", { lighting: e.target.value });
 $("simPart").onchange = (e) => api("api/sim", "POST", { part_type: e.target.value });
 $("simAngle").onchange = (e) => api("api/sim", "POST", { any_angle: e.target.value === "1" });
