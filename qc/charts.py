@@ -7,8 +7,6 @@ own light and dark colour scheme.
 
 * ``results_chart``  – OK / NOK / unsure / no part per part type (stacked bars, with NOK rate)
 * ``defects_chart``  – how many parts had which defect type (bars, most frequent first)
-* ``timeline_chart`` – the results of the last parts in order, in groups (stacked columns): trends and
-  runs of NOK parts become visible
 """
 
 from __future__ import annotations
@@ -124,60 +122,13 @@ def defects_chart(defects: list[dict[str, Any]], width: int = 720, top_n: int = 
     return _svg(width, height, title, body)
 
 
-def timeline_chart(timeline: list[dict[str, Any]], width: int = 1200, groups: int = 40) -> str:
-    """Results of the last parts in order, in groups of equal size (stacked columns)."""
-    title = f"Last {len(timeline)} parts in order"
-    if not timeline:
-        return _empty(width, "Results over time", "No inspected parts yet.")
-    size = max(1, -(-len(timeline) // groups))  # parts per column
-    cols = [timeline[i : i + size] for i in range(0, len(timeline), size)]
-    left, top, plot_h = 44, 56, 150
-    height = top + plot_h + 40
-    col_w = (width - left - 16) / len(cols)
-    body = _legend(16, 46, [("OK", "qcc-ok"), ("NOK", "qcc-nok"), ("unsure", "qcc-unsure"), ("no part", "qcc-none")])
-    for frac in (0.0, 0.5, 1.0):
-        y = top + plot_h * (1 - frac)
-        body.append(f'<line class="qcc-grid" x1="{left}" x2="{width - 16}" y1="{y:.1f}" y2="{y:.1f}"/>')
-        body.append(
-            f'<text class="qcc-muted" x="{left - 6}" y="{y + 4:.1f}" font-size="11" text-anchor="end">{frac:.0%}</text>'
-        )
-    classes = {"OK": "qcc-ok", "NOK": "qcc-nok", "UNSURE": "qcc-unsure"}
-    for i, col in enumerate(cols):
-        x = left + i * col_w + 1.5
-        y = float(top + plot_h)
-        counts = {k: sum(1 for p in col if p["result"] == k) for k in ("OK", "NOK", "UNSURE")}
-        counts["NONE"] = len(col) - sum(counts.values())
-        for key, n in counts.items():
-            if not n:
-                continue
-            h = plot_h * n / len(col)
-            y -= h
-            cls = classes.get(key, "qcc-none")
-            body.append(
-                f'<rect class="{cls}" x="{x:.1f}" y="{y:.1f}" width="{max(1.0, col_w - 3):.1f}" height="{h:.1f}">'
-                f"<title>parts {col[0]['id']}–{col[-1]['id']}: {n} {key.lower()}</title></rect>"
-            )
-    for i in (0, len(cols) - 1):
-        x = left + i * col_w + col_w / 2
-        body.append(
-            f'<text class="qcc-muted" x="{x:.1f}" y="{top + plot_h + 18}" font-size="11" text-anchor="middle">'
-            f"#{cols[i][0]['id']}</text>"
-        )
-    body.append(
-        f'<text class="qcc-muted" x="{width - 16}" y="{top + plot_h + 34}" font-size="11" text-anchor="end">'
-        f"{size} part{'s' if size > 1 else ''} per column · oldest left</text>"
-    )
-    return _svg(width, height, title, body)
-
-
 CHARTS: dict[str, Callable[[list[dict[str, Any]]], str]] = {
     "results": results_chart,
     "defects": defects_chart,
-    "timeline": timeline_chart,
 }
 
 
 def render(name: str, stats: dict[str, Any]) -> str:
     """One chart by name from ``Database.stats``."""
-    data = {"results": stats["by_model"], "defects": stats["defects"], "timeline": stats["timeline"]}[name]
+    data = {"results": stats["by_model"], "defects": stats["defects"]}[name]
     return str(CHARTS[name](data))

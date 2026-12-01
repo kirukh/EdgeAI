@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.10.1 (2026-12-01)
+
+- Charts sheet: the chart of the last parts in order is removed – the totals (results per part type, defect types)
+  are what is needed. Also no longer in the batch ZIP.
+
 ## 2.10.0 – charts (2026-12-01)
 
 - **Charts sheet** in the parts overview – tabs at the bottom switch between the sheets like in a spreadsheet

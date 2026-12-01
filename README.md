@@ -261,8 +261,8 @@ largest edge deviation, roughness and chamfer band, surface and ML – in mm (ca
 ![Detail view of a part](docs/screenshot_part_detail.png)
 
 **Charts** (second sheet of the parts overview, tabs at the bottom like a spreadsheet workbook): results per part
-type (OK / NOK / unsure, NOK rate), how many parts had which defect type, and the results of the last parts in
-order – for the same part type / batch filter, updated every few seconds while parts are inspected. The charts are
+type (OK / NOK / unsure, NOK rate) and how many parts had which defect type – for the same part type / batch
+filter, updated every few seconds while parts are inspected. The charts are
 SVG made by the program itself (no plotting library on the Pi); *Finish batch* puts them with their figures into
 the batch's ZIP (`charts/*.svg`, `charts/stats.json`).
 

@@ -186,9 +186,9 @@ class Database:
             args.append(int(batch))
         return (f"WHERE {' AND '.join(where)}" if where else ""), args
 
-    def stats(self, model: str = "", batch: str = "all", timeline_parts: int = 200) -> dict[str, Any]:
-        """Figures for the charts: results per part type, how often each defect type occurred (a part
-        counts once per defect type), and the results of the last ``timeline_parts`` parts in order."""
+    def stats(self, model: str = "", batch: str = "all") -> dict[str, Any]:
+        """Figures for the charts: results per part type and how often each defect type occurred (a part
+        counts once per defect type)."""
         clause, args = self._where(model, "all", batch)
         with self._lock:
             by_model = self._db.execute(
@@ -198,9 +198,6 @@ class Database:
                 args,
             ).fetchall()
             defect_rows = self._db.execute(f"SELECT defects FROM parts {clause}", args).fetchall()
-            recent = self._db.execute(
-                f"SELECT id, status, unsure FROM parts {clause} ORDER BY id DESC LIMIT ?", [*args, int(timeline_parts)]
-            ).fetchall()
         defects: dict[str, int] = {}
         for r in defect_rows:
             try:
@@ -212,7 +209,6 @@ class Database:
         return {
             "by_model": [{k: (r[k] or 0) if k != "model" else r[k] for k in r.keys()} for r in by_model],  # noqa: SIM118
             "defects": sorted(({"label": k, "parts": v} for k, v in defects.items()), key=lambda d: -d["parts"]),
-            "timeline": [{"id": r["id"], "result": "UNSURE" if r["unsure"] else r["status"]} for r in reversed(recent)],
         }
 
     def export_csv(self, batch_id: int) -> str:

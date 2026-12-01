@@ -227,7 +227,6 @@ def test_stats_and_charts(tmp_path):
         {"label": "Scratch", "parts": 2},
         {"label": "Hole missing", "parts": 2},
     ]  # a part counts once per defect type
-    assert [p["result"] for p in st["timeline"]] == ["OK", "NOK", "NOK", "UNSURE", "NOK", "NO_PART"]
     assert db.stats(model="Bracket")["defects"] == [{"label": "Scratch", "parts": 1}]
     for name in charts.CHARTS:
         svg = charts.render(name, st)
@@ -246,12 +245,13 @@ def test_charts_in_the_overview_and_the_batch_archive(make_system, tmp_path):
     _inspect_some(s)
     c = web_client(s)
     st = c.get("/api/parts/stats?batch=current").json
-    assert st["by_model"][0]["model"] == "Plate" and st["timeline"]
+    assert st["by_model"][0]["model"] == "Plate" and "timeline" not in st
     r = c.get("/api/parts/charts/defects.svg?model=Plate")
     assert r.status_code == 200 and r.mimetype == "image/svg+xml" and b"<svg" in r.data
     assert c.get("/api/parts/charts/nothing.svg").status_code == 404
     info = s.archive_results("Charts")
     with zipfile.ZipFile(tmp_path / "archive" / info["file"]) as zf:
         names = zf.namelist()
-        assert {"charts/results.svg", "charts/defects.svg", "charts/timeline.svg", "charts/stats.json"} <= set(names)
+        assert {"charts/results.svg", "charts/defects.svg", "charts/stats.json"} <= set(names)
+        assert "charts/timeline.svg" not in names
         assert b"Plate" in zf.read("charts/results.svg")

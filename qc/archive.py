@@ -8,7 +8,7 @@ results folder is emptied for the next batch::
         summary.json          counts, defect types, models, time range
         summary.txt           the same, human-readable
         parts.csv             every part of the batch from the parts database (part number, result, reason …)
-        charts/*.svg          charts of the batch: results per part type, defect types, results over time
+        charts/*.svg          charts of the batch: results per part type, defect types
         charts/stats.json     the figures behind the charts
         results/<date>/...    inspection_log.csv, feedback_log.csv, saved images
 """

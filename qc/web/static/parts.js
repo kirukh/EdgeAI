@@ -240,7 +240,7 @@ async function loadCharts() {
   const q = chartQuery();
   const [stats, ...svgs] = await Promise.all([
     fetch(`api/parts/stats?${q}`).then((r) => r.json()),
-    ...["results", "defects", "timeline"].map((n) => fetch(`api/parts/charts/${n}.svg?${q}`).then((r) => r.text())),
+    ...["results", "defects"].map((n) => fetch(`api/parts/charts/${n}.svg?${q}`).then((r) => r.text())),
   ]);
   const t = stats.by_model.reduce((a, r) => ({ total: a.total + r.total, ok: a.ok + r.ok, nok: a.nok + r.nok, unsure: a.unsure + r.unsure }),
                                   { total: 0, ok: 0, nok: 0, unsure: 0 });
@@ -248,9 +248,9 @@ async function loadCharts() {
   $("cCounts").innerHTML = `<div><b>${t.total}</b>parts</div><div class="ok"><b>${t.ok}</b>OK</div>` +
     `<div class="nok"><b>${t.nok}</b>NOK</div><div class="unsure"><b>${t.unsure}</b>unsure</div>` +
     `<div><b>${judged ? (100 * t.nok / judged).toFixed(1) : "–"} %</b>NOK rate</div>`;
-  [["chResults", "dlResults"], ["chDefects", "dlDefects"], ["chTimeline", "dlTimeline"]].forEach(([box, dl], i) => {
+  [["chResults", "dlResults"], ["chDefects", "dlDefects"]].forEach(([box, dl], i) => {
     $(box).innerHTML = svgs[i];  // SVG made by the server from the database (no user markup)
-    $(dl).href = `api/parts/charts/${["results", "defects", "timeline"][i]}.svg?${q}`;
+    $(dl).href = `api/parts/charts/${["results", "defects"][i]}.svg?${q}`;
   });
 }
 function showSheet(name) {

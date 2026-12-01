@@ -693,7 +693,7 @@ class QCSystem:
         the charts as SVG (open in any browser)."""
         assert self.db is not None
         batch = self.db.current_batch()
-        stats = self.db.stats(batch=str(batch), timeline_parts=1000)
+        stats = self.db.stats(batch=str(batch))
         files = {
             "parts.csv": self.db.export_csv(batch),
             "charts/stats.json": json.dumps(stats, indent=2, ensure_ascii=False),

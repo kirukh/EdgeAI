@@ -279,7 +279,7 @@ def parts_stats() -> ResponseReturnValue:
 
 @bp.get("/api/parts/charts/<name>.svg")
 def parts_chart(name: str) -> ResponseReturnValue:
-    """A chart of the filtered parts as SVG: results, defects or timeline."""
+    """A chart of the filtered parts as SVG: results or defects."""
     from .. import charts
 
     if name not in charts.CHARTS:
