@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.10.0 – charts (2026-12-01)
+
+- **Charts sheet** in the parts overview – tabs at the bottom switch between the sheets like in a spreadsheet
+  workbook (📋 Parts / 📊 Charts); the part type and batch filters apply to both:
+  - results per part type: OK / NOK / unsure / no part as stacked bars, with the NOK rate;
+  - defect types: how many parts had which defect (a part counts once per type), most frequent first;
+  - the last parts in order (up to 200, grouped into columns) – runs and trends of NOK parts become visible.
+  Refreshed every 3 s while parts of the current batch are inspected; each chart can be downloaded as SVG.
+- *Finish batch* puts the batch's charts and figures into the ZIP: `charts/results.svg`, `charts/defects.svg`,
+  `charts/timeline.svg`, `charts/stats.json`.
+- `qc/charts.py`: SVG charts without a plotting library, light and dark colour scheme.
+
 ## 2.9.0 – detail view of a part with every measured value (2026-12-01)
 
 - **Detail view** in the parts overview: a click on a part opens it full-screen – large marked picture (holes

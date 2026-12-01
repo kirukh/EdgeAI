@@ -22,6 +22,7 @@ and its components.
 
 from __future__ import annotations
 
+import json
 import logging
 import queue
 import threading
@@ -36,6 +37,7 @@ import cv2
 import numpy as np
 
 from . import archive as qa
+from . import charts
 from .alignment import resize_to_width
 from .calibration import Calibrator
 from .camera import CameraSource, FolderSource, SimulatorSource
@@ -671,7 +673,7 @@ class QCSystem:
                 raise ValueError("Please stop the inspection first.")
             if not label.strip() and self.model is not None:
                 label = self.model.name
-            extra = {"parts.csv": self.db.export_csv(self.db.current_batch())} if self.db is not None else None
+            extra = self._batch_files() if self.db is not None else None
             info = qa.create_archive(self.cfg.storage.results_dir, self.cfg.storage.archive_dir, label, extra)
             if self.db is not None:
                 self.db.finish_batch(label, info["file"])
@@ -686,6 +688,20 @@ class QCSystem:
         return info
 
     # ------------------------------------------------------------------ parts database
+    def _batch_files(self) -> dict[str, str]:
+        """Files from the parts database for the batch's ZIP: every part as CSV, the figures as JSON and
+        the charts as SVG (open in any browser)."""
+        assert self.db is not None
+        batch = self.db.current_batch()
+        stats = self.db.stats(batch=str(batch), timeline_parts=1000)
+        files = {
+            "parts.csv": self.db.export_csv(batch),
+            "charts/stats.json": json.dumps(stats, indent=2, ensure_ascii=False),
+        }
+        for name in charts.CHARTS:
+            files[f"charts/{name}.svg"] = charts.render(name, stats)
+        return files
+
     def part_image(self, part_id: int, kind: str) -> tuple[bytes, str] | None:
         """Image of a part from the database: "marked" (with the defects) or "original" →
         (bytes, mimetype). From the results folder, from the batch's ZIP archive after "Finish batch",

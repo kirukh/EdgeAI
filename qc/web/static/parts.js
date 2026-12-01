@@ -231,9 +231,41 @@ async function save() {
   }
 }
 
+// ---------------------------------------------------------------- charts sheet
+let sheet = "parts";
+function chartQuery() {
+  return new URLSearchParams({ model: $("fModel").value || "", batch: $("fBatch").value || "all" }).toString();
+}
+async function loadCharts() {
+  const q = chartQuery();
+  const [stats, ...svgs] = await Promise.all([
+    fetch(`api/parts/stats?${q}`).then((r) => r.json()),
+    ...["results", "defects", "timeline"].map((n) => fetch(`api/parts/charts/${n}.svg?${q}`).then((r) => r.text())),
+  ]);
+  const t = stats.by_model.reduce((a, r) => ({ total: a.total + r.total, ok: a.ok + r.ok, nok: a.nok + r.nok, unsure: a.unsure + r.unsure }),
+                                  { total: 0, ok: 0, nok: 0, unsure: 0 });
+  const judged = t.ok + t.nok + t.unsure;
+  $("cCounts").innerHTML = `<div><b>${t.total}</b>parts</div><div class="ok"><b>${t.ok}</b>OK</div>` +
+    `<div class="nok"><b>${t.nok}</b>NOK</div><div class="unsure"><b>${t.unsure}</b>unsure</div>` +
+    `<div><b>${judged ? (100 * t.nok / judged).toFixed(1) : "–"} %</b>NOK rate</div>`;
+  [["chResults", "dlResults"], ["chDefects", "dlDefects"], ["chTimeline", "dlTimeline"]].forEach(([box, dl], i) => {
+    $(box).innerHTML = svgs[i];  // SVG made by the server from the database (no user markup)
+    $(dl).href = `api/parts/charts/${["results", "defects", "timeline"][i]}.svg?${q}`;
+  });
+}
+function showSheet(name) {
+  sheet = name;
+  document.querySelectorAll(".p-sheets button").forEach((b) => b.classList.toggle("on", b.dataset.sheet === name));
+  document.querySelectorAll("[data-sheet-pane]").forEach((p) => p.classList.toggle("hidden", p.dataset.sheetPane !== name));
+  $("fStatus").disabled = name === "charts";  // the charts always show every result
+  try { localStorage.setItem("qc-sheet", name); } catch (e) {}
+  if (name === "charts") loadCharts(); else load();
+}
+document.querySelectorAll(".p-sheets button").forEach((b) => { b.onclick = () => showSheet(b.dataset.sheet); });
+
 // ---------------------------------------------------------------- wiring
 $("pRows").onclick = (e) => { const tr = e.target.closest("tr[data-id]"); if (tr) show(+tr.dataset.id); };
-for (const id of ["fModel", "fStatus", "fBatch"]) $(id).onchange = () => load();
+for (const id of ["fModel", "fStatus", "fBatch"]) $(id).onchange = () => (sheet === "charts" ? loadCharts() : load());
 $("pMore").onclick = () => load(true);
 $("dMark").onclick = startMarking;
 $("dCancel").onclick = stopMarking;
@@ -255,12 +287,15 @@ window.addEventListener("touchend", onUp);
 
 (async () => {
   await loadFilters();
-  await load();
-  // the current batch grows while parts are inspected – refresh unless a defect is being marked
+  let start = "parts";
+  try { start = localStorage.getItem("qc-sheet") || "parts"; } catch (e) {}
+  showSheet(start === "charts" ? "charts" : "parts");
+  // the current batch grows while parts are inspected – refresh unless a part is open
   setInterval(async () => {
     if ($("fBatch").value !== "current" || !$("pDetail").classList.contains("hidden") || document.hidden) return;
     const before = rows[0]?.id;
-    await load();
-    if (rows[0]?.id !== before) loadFilters();
+    if (sheet === "charts") await loadCharts();
+    else await load();
+    if (sheet === "parts" && rows[0]?.id !== before) loadFilters();
   }, 3000);
 })();

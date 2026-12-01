@@ -239,3 +239,15 @@
   .p-bar i { display: block; height: 100%; background: var(--ok); }
   .p-bar.near i { background: var(--warn); } .p-bar.over i { background: var(--nok); }
   body.p-noscroll { overflow: hidden; }
+  /* charts sheet + workbook tabs */
+  .parts-page { padding-bottom: 46px; }
+  .p-charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; padding: 16px 20px; align-items: start; }
+  @media (max-width: 1100px) { .p-charts { grid-template-columns: 1fr; } }
+  .p-charts .p-counts { grid-column: 1 / -1; grid-template-columns: repeat(5, 1fr); margin: 0; }
+  .p-chart svg { width: 100%; height: auto; display: block; }
+  .p-chart .row { margin-top: 8px; } .p-wide { grid-column: 1 / -1; }
+  .p-sheets { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; display: flex; gap: 2px; padding: 0 20px;
+              background: var(--bar); border-top: 3px solid var(--signal); }
+  .p-sheets button { border: none; border-radius: 0 0 6px 6px; background: #2a2e34; color: var(--bar-muted);
+                     padding: 8px 18px; font: 650 13px var(--sans); margin-top: -3px; }
+  .p-sheets button.on { background: var(--card); color: var(--ink); box-shadow: inset 0 3px 0 var(--signal); }

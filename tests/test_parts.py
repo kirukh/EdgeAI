@@ -204,3 +204,54 @@ def test_marking_a_defect_in_the_overview(make_system):
     assert c.post(f"/api/parts/{part['id']}/mark", json={"box": [1, 2], "label": "x"}, headers=h).status_code == 400
     assert c.delete("/api/models/Plate/rules/0", headers=h).json["ok"] and not s.model.rules
     assert c.delete("/api/models/Plate/rules/0", headers=h).status_code == 400
+
+
+# ------------------------------------------------------------------ charts
+def test_stats_and_charts(tmp_path):
+    from qc import charts
+
+    db = Database(tmp_path / "qc.sqlite")
+    hole = [{"label": "Hole missing"}]
+    for i, (m, s, u, d) in enumerate(
+        [("Plate", "OK", 0, []), ("Plate", "NOK", 0, hole), ("Plate", "NOK", 0, [*hole, {"label": "Scratch"}]),
+         ("Plate", "OK", 1, []), ("Bracket", "NOK", 0, [{"label": "Scratch"}, {"label": "Scratch"}]),
+         ("Bracket", "NO_PART", 0, [])]
+    ):  # fmt: skip
+        db.add_part({"time": f"t{i}", "model": m, "status": s, "unsure": u, "defects": d})
+    st = db.stats()
+    plate = next(r for r in st["by_model"] if r["model"] == "Plate")
+    assert (plate["ok"], plate["nok"], plate["unsure"], plate["total"]) == (1, 2, 1, 4)
+    assert st["defects"] == [{"label": "Hole missing", "parts": 2}, {"label": "Scratch", "parts": 2}] or st[
+        "defects"
+    ] == [
+        {"label": "Scratch", "parts": 2},
+        {"label": "Hole missing", "parts": 2},
+    ]  # a part counts once per defect type
+    assert [p["result"] for p in st["timeline"]] == ["OK", "NOK", "NOK", "UNSURE", "NOK", "NO_PART"]
+    assert db.stats(model="Bracket")["defects"] == [{"label": "Scratch", "parts": 1}]
+    for name in charts.CHARTS:
+        svg = charts.render(name, st)
+        assert svg.startswith("<svg") and svg.endswith("</svg>") and "qcc-" in svg
+    assert "Plate" in charts.render("results", st) and "50.0 % NOK" in charts.render("results", st)
+    empty = db.stats(model="nothing")
+    assert "No inspected parts yet" in charts.render("results", empty)
+    assert "No defects found" in charts.render("defects", empty)
+    many = [{"label": f"defect {i}", "parts": 20 - i} for i in range(15)]
+    assert "+ 3 more defect types" in charts.defects_chart(many)
+    assert "&lt;b&gt;" in charts.defects_chart([{"label": "<b>", "parts": 1}])  # names are escaped
+
+
+def test_charts_in_the_overview_and_the_batch_archive(make_system, tmp_path):
+    s = make_system(sim_defect_rate=0.6)
+    _inspect_some(s)
+    c = web_client(s)
+    st = c.get("/api/parts/stats?batch=current").json
+    assert st["by_model"][0]["model"] == "Plate" and st["timeline"]
+    r = c.get("/api/parts/charts/defects.svg?model=Plate")
+    assert r.status_code == 200 and r.mimetype == "image/svg+xml" and b"<svg" in r.data
+    assert c.get("/api/parts/charts/nothing.svg").status_code == 404
+    info = s.archive_results("Charts")
+    with zipfile.ZipFile(tmp_path / "archive" / info["file"]) as zf:
+        names = zf.namelist()
+        assert {"charts/results.svg", "charts/defects.svg", "charts/timeline.svg", "charts/stats.json"} <= set(names)
+        assert b"Plate" in zf.read("charts/results.svg")

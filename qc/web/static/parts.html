@@ -21,7 +21,7 @@
   <label class="p-filter">Batch <select id="fBatch"></select></label>
 </header>
 
-<main class="p-main">
+<main class="p-main" data-sheet-pane="parts">
   <section class="card p-list">
     <div class="p-counts" id="pCounts"></div>
     <div class="p-scroll">
@@ -37,6 +37,25 @@
   </section>
 
 </main>
+
+<!-- second sheet: charts of the same filter (part type, batch) -->
+<main class="p-charts hidden" data-sheet-pane="charts">
+  <div class="p-counts card" id="cCounts"></div>
+  <section class="card p-chart"><div id="chResults"></div>
+    <div class="row"><a class="btn small" id="dlResults" download="results.svg">Download SVG</a></div></section>
+  <section class="card p-chart"><div id="chDefects"></div>
+    <div class="row"><a class="btn small" id="dlDefects" download="defects.svg">Download SVG</a></div></section>
+  <section class="card p-chart p-wide"><div id="chTimeline"></div>
+    <div class="row"><a class="btn small" id="dlTimeline" download="timeline.svg">Download SVG</a>
+      <span class="hint">Updated every few seconds while parts are inspected. The charts of each batch are also in its
+        ZIP archive (“Finish batch”, folder <code>charts/</code>).</span></div></section>
+</main>
+
+<!-- workbook tabs, like the sheets of a spreadsheet -->
+<nav class="p-sheets">
+  <button data-sheet="parts" class="on">📋 Parts</button>
+  <button data-sheet="charts">📊 Charts</button>
+</nav>
 
 <!-- detail view of one part: opens over the list -->
 <div class="p-overlay hidden" id="pDetail">

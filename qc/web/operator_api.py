@@ -271,6 +271,23 @@ def parts_filters() -> ResponseReturnValue:
     return jsonify({"models": db.models(), "batches": db.batches(), "current_batch": db.current_batch()})
 
 
+@bp.get("/api/parts/stats")
+def parts_stats() -> ResponseReturnValue:
+    """Figures for the charts: ?model=&batch=all|current|<id>."""
+    return jsonify(_db().stats(request.args.get("model", ""), request.args.get("batch", "all")))
+
+
+@bp.get("/api/parts/charts/<name>.svg")
+def parts_chart(name: str) -> ResponseReturnValue:
+    """A chart of the filtered parts as SVG: results, defects or timeline."""
+    from .. import charts
+
+    if name not in charts.CHARTS:
+        return abort(404)
+    stats = _db().stats(request.args.get("model", ""), request.args.get("batch", "all"))
+    return Response(charts.render(name, stats), mimetype="image/svg+xml")
+
+
 @bp.get("/api/parts/<int:part_id>")
 def part_detail(part_id: int) -> ResponseReturnValue:
     """One part with defects and method scores."""

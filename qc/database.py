@@ -154,6 +154,23 @@ class Database:
         self, model: str = "", status: str = "all", batch: str = "all", limit: int = 200, offset: int = 0
     ) -> dict[str, Any]:
         """Filtered list for the overview, newest first, and the counts of the whole filter."""
+        clause, args = self._where(model, status, batch)
+        with self._lock:
+            rows = self._db.execute(
+                f"SELECT * FROM parts {clause} ORDER BY id DESC LIMIT ? OFFSET ?", [*args, int(limit), int(offset)]
+            ).fetchall()
+            counts = self._db.execute(
+                "SELECT COUNT(*) AS total, SUM(status = 'OK' AND unsure = 0) AS ok, "
+                f"SUM(status = 'NOK' AND unsure = 0) AS nok, SUM(unsure) AS unsure FROM parts {clause}",
+                args,
+            ).fetchone()
+        return {
+            "parts": [_decode(r) for r in rows],
+            "counts": {k: int(counts[k] or 0) for k in ("total", "ok", "nok", "unsure")},
+        }
+
+    def _where(self, model: str = "", status: str = "all", batch: str = "all") -> tuple[str, list[Any]]:
+        """SQL WHERE clause and its arguments for the overview filters."""
         where: list[str] = []
         args: list[Any] = []
         if model:
@@ -167,19 +184,35 @@ class Database:
         elif batch.isdigit():
             where.append("batch_id = ?")
             args.append(int(batch))
-        clause = f"WHERE {' AND '.join(where)}" if where else ""
+        return (f"WHERE {' AND '.join(where)}" if where else ""), args
+
+    def stats(self, model: str = "", batch: str = "all", timeline_parts: int = 200) -> dict[str, Any]:
+        """Figures for the charts: results per part type, how often each defect type occurred (a part
+        counts once per defect type), and the results of the last ``timeline_parts`` parts in order."""
+        clause, args = self._where(model, "all", batch)
         with self._lock:
-            rows = self._db.execute(
-                f"SELECT * FROM parts {clause} ORDER BY id DESC LIMIT ? OFFSET ?", [*args, int(limit), int(offset)]
-            ).fetchall()
-            counts = self._db.execute(
-                "SELECT COUNT(*) AS total, SUM(status = 'OK' AND unsure = 0) AS ok, "
-                f"SUM(status = 'NOK' AND unsure = 0) AS nok, SUM(unsure) AS unsure FROM parts {clause}",
+            by_model = self._db.execute(
+                "SELECT model, SUM(status = 'OK' AND unsure = 0) AS ok, SUM(status = 'NOK' AND unsure = 0) AS nok, "
+                "SUM(unsure) AS unsure, SUM(status IN ('NO_PART', 'NOT_INSPECTED')) AS no_part, COUNT(*) AS total "
+                f"FROM parts {clause} GROUP BY model ORDER BY total DESC",
                 args,
-            ).fetchone()
+            ).fetchall()
+            defect_rows = self._db.execute(f"SELECT defects FROM parts {clause}", args).fetchall()
+            recent = self._db.execute(
+                f"SELECT id, status, unsure FROM parts {clause} ORDER BY id DESC LIMIT ?", [*args, int(timeline_parts)]
+            ).fetchall()
+        defects: dict[str, int] = {}
+        for r in defect_rows:
+            try:
+                labels = {d.get("label", "?") for d in json.loads(r["defects"] or "[]")}
+            except ValueError:
+                continue
+            for label in labels:
+                defects[label] = defects.get(label, 0) + 1
         return {
-            "parts": [_decode(r) for r in rows],
-            "counts": {k: int(counts[k] or 0) for k in ("total", "ok", "nok", "unsure")},
+            "by_model": [{k: (r[k] or 0) if k != "model" else r[k] for k in r.keys()} for r in by_model],  # noqa: SIM118
+            "defects": sorted(({"label": k, "parts": v} for k, v in defects.items()), key=lambda d: -d["parts"]),
+            "timeline": [{"id": r["id"], "result": "UNSURE" if r["unsure"] else r["status"]} for r in reversed(recent)],
         }
 
     def export_csv(self, batch_id: int) -> str:

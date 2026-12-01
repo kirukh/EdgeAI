@@ -260,6 +260,14 @@ largest edge deviation, roughness and chamfer band, surface and ML – in mm (ca
 
 ![Detail view of a part](docs/screenshot_part_detail.png)
 
+**Charts** (second sheet of the parts overview, tabs at the bottom like a spreadsheet workbook): results per part
+type (OK / NOK / unsure, NOK rate), how many parts had which defect type, and the results of the last parts in
+order – for the same part type / batch filter, updated every few seconds while parts are inspected. The charts are
+SVG made by the program itself (no plotting library on the Pi); *Finish batch* puts them with their figures into
+the batch's ZIP (`charts/*.svg`, `charts/stats.json`).
+
+![Charts sheet](docs/screenshot_charts.png)
+
 **Unsure:** the highest score relative to the level at which that method decides lies between 80 % and 125 %
 (`inspection.unsure_low/high`). The part is still rated OK or NOK, but marked for a second look – orange on the
 LCD (`CHECK: OK`), "UNSURE" on the operator screen, and its pictures are kept.
@@ -423,7 +431,8 @@ qc/methods/                inspection methods with reference screening: base.py 
 qc/model.py                part type: training (with screening), inspection, fusion decision, save/load
 qc/inspection.py           several images per part: majority vote, or averaging for a resting part
 qc/lcd.py                  Grove-LCD RGB Backlight: piece counter + result next to the conveyor
-qc/database.py             SQLite database of every inspected part (parts overview, batches)
+qc/database.py             SQLite database of every inspected part (parts overview, batches, chart figures)
+qc/charts.py               SVG charts: results per part type, defect types, results over time
 qc/calibration.py          camera calibration: lens distortion, flat field, scale in mm
 qc/visualize.py            defect marking, heatmap
 qc/teach.py                teach-in session (reference images)
