@@ -1,0 +1,2497 @@
+{
+ "split": "dev",
+ "label": "IMG-005 edges pre-blur 3x3",
+ "seconds": 178.8,
+ "summary": {
+  "by_condition": {
+   "nominal": {
+    "n_ok": 720,
+    "n_nok": 1440,
+    "no_part": 0,
+    "fp": 0,
+    "fn": 137,
+    "fpr": 0.0,
+    "fnr": 0.0951,
+    "auroc_fused": 0.9576,
+    "recall_at_max_ok": 0.9146,
+    "ok_fused_p95": 0.41,
+    "ok_fused_max": 0.701,
+    "per_defect": {
+     "missing": {
+      "n": 180,
+      "fn": 0,
+      "median_fused": 28.667,
+      "min_fused": 8.9
+     },
+     "blind": {
+      "n": 180,
+      "fn": 0,
+      "median_fused": 26.5,
+      "min_fused": 6.033
+     },
+     "position": {
+      "n": 180,
+      "fn": 0,
+      "median_fused": 19.383,
+      "min_fused": 8.767
+     },
+     "diameter": {
+      "n": 180,
+      "fn": 0,
+      "median_fused": 19.833,
+      "min_fused": 2.957
+     },
+     "extra": {
+      "n": 180,
+      "fn": 0,
+      "median_fused": 13.067,
+      "min_fused": 12.533
+     },
+     "scratch": {
+      "n": 180,
+      "fn": 76,
+      "median_fused": 1.236,
+      "min_fused": 0.067
+     },
+     "stain": {
+      "n": 180,
+      "fn": 61,
+      "median_fused": 16.483,
+      "min_fused": 0.073
+     },
+     "corner": {
+      "n": 180,
+      "fn": 0,
+      "median_fused": 22.9,
+      "min_fused": 13.067
+     }
+    },
+    "per_method_auroc": {
+     "diff": 0.9576,
+     "geometry": 0.8964,
+     "pca": 0.9455
+    },
+    "ms_mean": 13.79
+   },
+   "noise": {
+    "n_ok": 720,
+    "n_nok": 1440,
+    "no_part": 0,
+    "fp": 0,
+    "fn": 139,
+    "fpr": 0.0,
+    "fnr": 0.0965,
+    "auroc_fused": 0.9573,
+    "recall_at_max_ok": 0.9153,
+    "ok_fused_p95": 0.395,
+    "ok_fused_max": 0.652,
+    "per_defect": {
+     "missing": {
+      "n": 180,
+      "fn": 0,
+      "median_fused": 28.667,
+      "min_fused": 8.8
+     },
+     "blind": {
+      "n": 180,
+      "fn": 0,
+      "median_fused": 26.467,
+      "min_fused": 6.267
+     },
+     "position": {
+      "n": 180,
+      "fn": 0,
+      "median_fused": 19.333,
+      "min_fused": 8.767
+     },
+     "diameter": {
+      "n": 180,
+      "fn": 0,
+      "median_fused": 19.933,
+      "min_fused": 2.969
+     },
+     "extra": {
+      "n": 180,
+      "fn": 0,
+      "median_fused": 13.1,
+      "min_fused": 12.567
+     },
+     "scratch": {
+      "n": 180,
+      "fn": 78,
+      "median_fused": 1.3,
+      "min_fused": 0.068
+     },
+     "stain": {
+      "n": 180,
+      "fn": 61,
+      "median_fused": 16.367,
+      "min_fused": 0.074
+     },
+     "corner": {
+      "n": 180,
+      "fn": 0,
+      "median_fused": 22.883,
+      "min_fused": 12.467
+     }
+    },
+    "per_method_auroc": {
+     "diff": 0.9573,
+     "geometry": 0.8964,
+     "pca": 0.9444
+    },
+    "ms_mean": 13.95
+   },
+   "blur": {
+    "n_ok": 720,
+    "n_nok": 1440,
+    "no_part": 0,
+    "fp": 0,
+    "fn": 155,
+    "fpr": 0.0,
+    "fnr": 0.1076,
+    "auroc_fused": 0.9567,
+    "recall_at_max_ok": 0.9097,
+    "ok_fused_p95": 0.399,
+    "ok_fused_max": 0.626,
+    "per_defect": {
+     "missing": {
+      "n": 180,
+      "fn": 0,
+      "median_fused": 29.0,
+      "min_fused": 8.8
+     },
+     "blind": {
+      "n": 180,
+      "fn": 0,
+      "median_fused": 26.417,
+      "min_fused": 6.033
+     },
+     "position": {
+      "n": 180,
+      "fn": 0,
+      "median_fused": 19.517,
+      "min_fused": 9.333
+     },
+     "diameter": {
+      "n": 180,
+      "fn": 0,
+      "median_fused": 19.9,
+      "min_fused": 2.966
+     },
+     "extra": {
+      "n": 180,
+      "fn": 0,
+      "median_fused": 13.433,
+      "min_fused": 13.0
+     },
+     "scratch": {
+      "n": 180,
+      "fn": 94,
+      "median_fused": 0.933,
+      "min_fused": 0.072
+     },
+     "stain": {
+      "n": 180,
+      "fn": 61,
+      "median_fused": 16.417,
+      "min_fused": 0.058
+     },
+     "corner": {
+      "n": 180,
+      "fn": 0,
+      "median_fused": 23.2,
+      "min_fused": 13.767
+     }
+    },
+    "per_method_auroc": {
+     "diff": 0.9566,
+     "geometry": 0.8984,
+     "pca": 0.9503
+    },
+    "ms_mean": 14.54
+   },
+   "drift": {
+    "n_ok": 720,
+    "n_nok": 1440,
+    "no_part": 0,
+    "fp": 0,
+    "fn": 138,
+    "fpr": 0.0,
+    "fnr": 0.0958,
+    "auroc_fused": 0.9575,
+    "recall_at_max_ok": 0.9132,
+    "ok_fused_p95": 0.406,
+    "ok_fused_max": 0.703,
+    "per_defect": {
+     "missing": {
+      "n": 180,
+      "fn": 0,
+      "median_fused": 28.667,
+      "min_fused": 8.9
+     },
+     "blind": {
+      "n": 180,
+      "fn": 0,
+      "median_fused": 26.483,
+      "min_fused": 6.0
+     },
+     "position": {
+      "n": 180,
+      "fn": 0,
+      "median_fused": 19.367,
+      "min_fused": 8.767
+     },
+     "diameter": {
+      "n": 180,
+      "fn": 0,
+      "median_fused": 19.833,
+      "min_fused": 2.961
+     },
+     "extra": {
+      "n": 180,
+      "fn": 0,
+      "median_fused": 13.05,
+      "min_fused": 12.567
+     },
+     "scratch": {
+      "n": 180,
+      "fn": 77,
+      "median_fused": 1.383,
+      "min_fused": 0.068
+     },
+     "stain": {
+      "n": 180,
+      "fn": 61,
+      "median_fused": 16.45,
+      "min_fused": 0.073
+     },
+     "corner": {
+      "n": 180,
+      "fn": 0,
+      "median_fused": 22.883,
+      "min_fused": 13.033
+     }
+    },
+    "per_method_auroc": {
+     "diff": 0.9576,
+     "geometry": 0.8962,
+     "pca": 0.9453
+    },
+    "ms_mean": 13.83
+   },
+   "subtle": {
+    "n_ok": 720,
+    "n_nok": 1440,
+    "no_part": 0,
+    "fp": 0,
+    "fn": 247,
+    "fpr": 0.0,
+    "fnr": 0.1715,
+    "auroc_fused": 0.9487,
+    "recall_at_max_ok": 0.8299,
+    "ok_fused_p95": 0.41,
+    "ok_fused_max": 0.701,
+    "per_defect": {
+     "missing": {
+      "n": 180,
+      "fn": 0,
+      "median_fused": 28.667,
+      "min_fused": 8.9
+     },
+     "blind": {
+      "n": 180,
+      "fn": 0,
+      "median_fused": 26.5,
+      "min_fused": 6.033
+     },
+     "position": {
+      "n": 180,
+      "fn": 0,
+      "median_fused": 19.383,
+      "min_fused": 8.767
+     },
+     "diameter": {
+      "n": 180,
+      "fn": 0,
+      "median_fused": 19.833,
+      "min_fused": 2.957
+     },
+     "extra": {
+      "n": 180,
+      "fn": 0,
+      "median_fused": 13.067,
+      "min_fused": 12.533
+     },
+     "scratch": {
+      "n": 180,
+      "fn": 180,
+      "median_fused": 0.346,
+      "min_fused": 0.065
+     },
+     "stain": {
+      "n": 180,
+      "fn": 67,
+      "median_fused": 4.233,
+      "min_fused": 0.073
+     },
+     "corner": {
+      "n": 180,
+      "fn": 0,
+      "median_fused": 22.9,
+      "min_fused": 13.067
+     }
+    },
+    "per_method_auroc": {
+     "diff": 0.9153,
+     "geometry": 0.8907,
+     "pca": 0.9317
+    },
+    "ms_mean": 13.72
+   }
+  },
+  "by_scenario_condition": {
+   "A_back/blur": {
+    "n_ok": 120,
+    "n_nok": 240,
+    "no_part": 0,
+    "fp": 0,
+    "fn": 60,
+    "fpr": 0.0,
+    "fnr": 0.25,
+    "auroc_fused": 0.8871,
+    "recall_at_max_ok": 0.75,
+    "ok_fused_p95": 0.418,
+    "ok_fused_max": 0.626,
+    "per_defect": {
+     "missing": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 29.0,
+      "min_fused": 28.767
+     },
+     "blind": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 28.917,
+      "min_fused": 28.6
+     },
+     "position": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 20.383,
+      "min_fused": 14.2
+     },
+     "diameter": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 17.65,
+      "min_fused": 15.767
+     },
+     "extra": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 13.35,
+      "min_fused": 13.033
+     },
+     "scratch": {
+      "n": 30,
+      "fn": 30,
+      "median_fused": 0.195,
+      "min_fused": 0.072
+     },
+     "stain": {
+      "n": 30,
+      "fn": 30,
+      "median_fused": 0.211,
+      "min_fused": 0.058
+     },
+     "corner": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 25.867,
+      "min_fused": 14.933
+     }
+    },
+    "per_method_auroc": {
+     "diff": 0.875,
+     "geometry": 0.8895,
+     "pca": 0.8847
+    },
+    "ms_mean": 13.78
+   },
+   "A_back/drift": {
+    "n_ok": 120,
+    "n_nok": 240,
+    "no_part": 0,
+    "fp": 0,
+    "fn": 60,
+    "fpr": 0.0,
+    "fnr": 0.25,
+    "auroc_fused": 0.8828,
+    "recall_at_max_ok": 0.7542,
+    "ok_fused_p95": 0.448,
+    "ok_fused_max": 0.703,
+    "per_defect": {
+     "missing": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 28.667,
+      "min_fused": 28.433
+     },
+     "blind": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 28.5,
+      "min_fused": 28.333
+     },
+     "position": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 20.0,
+      "min_fused": 13.8
+     },
+     "diameter": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 16.167,
+      "min_fused": 14.8
+     },
+     "extra": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 13.167,
+      "min_fused": 12.867
+     },
+     "scratch": {
+      "n": 30,
+      "fn": 30,
+      "median_fused": 0.218,
+      "min_fused": 0.076
+     },
+     "stain": {
+      "n": 30,
+      "fn": 30,
+      "median_fused": 0.231,
+      "min_fused": 0.073
+     },
+     "corner": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 24.85,
+      "min_fused": 14.933
+     }
+    },
+    "per_method_auroc": {
+     "diff": 0.875,
+     "geometry": 0.8893,
+     "pca": 0.8814
+    },
+    "ms_mean": 13.15
+   },
+   "A_back/noise": {
+    "n_ok": 120,
+    "n_nok": 240,
+    "no_part": 0,
+    "fp": 0,
+    "fn": 60,
+    "fpr": 0.0,
+    "fnr": 0.25,
+    "auroc_fused": 0.8846,
+    "recall_at_max_ok": 0.7542,
+    "ok_fused_p95": 0.446,
+    "ok_fused_max": 0.652,
+    "per_defect": {
+     "missing": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 28.683,
+      "min_fused": 28.533
+     },
+     "blind": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 28.533,
+      "min_fused": 28.367
+     },
+     "position": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 19.933,
+      "min_fused": 13.767
+     },
+     "diameter": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 16.15,
+      "min_fused": 14.833
+     },
+     "extra": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 13.15,
+      "min_fused": 12.833
+     },
+     "scratch": {
+      "n": 30,
+      "fn": 30,
+      "median_fused": 0.218,
+      "min_fused": 0.075
+     },
+     "stain": {
+      "n": 30,
+      "fn": 30,
+      "median_fused": 0.232,
+      "min_fused": 0.074
+     },
+     "corner": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 24.85,
+      "min_fused": 14.667
+     }
+    },
+    "per_method_auroc": {
+     "diff": 0.875,
+     "geometry": 0.8897,
+     "pca": 0.8834
+    },
+    "ms_mean": 13.57
+   },
+   "A_back/nominal": {
+    "n_ok": 120,
+    "n_nok": 240,
+    "no_part": 0,
+    "fp": 0,
+    "fn": 60,
+    "fpr": 0.0,
+    "fnr": 0.25,
+    "auroc_fused": 0.8819,
+    "recall_at_max_ok": 0.7542,
+    "ok_fused_p95": 0.449,
+    "ok_fused_max": 0.701,
+    "per_defect": {
+     "missing": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 28.667,
+      "min_fused": 28.433
+     },
+     "blind": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 28.5,
+      "min_fused": 28.333
+     },
+     "position": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 19.983,
+      "min_fused": 13.8
+     },
+     "diameter": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 16.2,
+      "min_fused": 14.833
+     },
+     "extra": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 13.167,
+      "min_fused": 12.867
+     },
+     "scratch": {
+      "n": 30,
+      "fn": 30,
+      "median_fused": 0.218,
+      "min_fused": 0.076
+     },
+     "stain": {
+      "n": 30,
+      "fn": 30,
+      "median_fused": 0.231,
+      "min_fused": 0.073
+     },
+     "corner": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 24.85,
+      "min_fused": 14.833
+     }
+    },
+    "per_method_auroc": {
+     "diff": 0.875,
+     "geometry": 0.8893,
+     "pca": 0.8807
+    },
+    "ms_mean": 12.5
+   },
+   "A_back/subtle": {
+    "n_ok": 120,
+    "n_nok": 240,
+    "no_part": 0,
+    "fp": 0,
+    "fn": 60,
+    "fpr": 0.0,
+    "fnr": 0.25,
+    "auroc_fused": 0.881,
+    "recall_at_max_ok": 0.7542,
+    "ok_fused_p95": 0.449,
+    "ok_fused_max": 0.701,
+    "per_defect": {
+     "missing": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 28.667,
+      "min_fused": 28.433
+     },
+     "blind": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 28.5,
+      "min_fused": 28.333
+     },
+     "position": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 19.983,
+      "min_fused": 13.8
+     },
+     "diameter": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 16.2,
+      "min_fused": 14.833
+     },
+     "extra": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 13.167,
+      "min_fused": 12.867
+     },
+     "scratch": {
+      "n": 30,
+      "fn": 30,
+      "median_fused": 0.215,
+      "min_fused": 0.074
+     },
+     "stain": {
+      "n": 30,
+      "fn": 30,
+      "median_fused": 0.231,
+      "min_fused": 0.073
+     },
+     "corner": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 24.85,
+      "min_fused": 14.833
+     }
+    },
+    "per_method_auroc": {
+     "diff": 0.875,
+     "geometry": 0.8893,
+     "pca": 0.8798
+    },
+    "ms_mean": 12.84
+   },
+   "A_front/blur": {
+    "n_ok": 120,
+    "n_nok": 240,
+    "no_part": 0,
+    "fp": 0,
+    "fn": 6,
+    "fpr": 0.0,
+    "fnr": 0.025,
+    "auroc_fused": 0.9999,
+    "recall_at_max_ok": 0.9917,
+    "ok_fused_p95": 0.4,
+    "ok_fused_max": 0.623,
+    "per_defect": {
+     "missing": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 29.0,
+      "min_fused": 28.667
+     },
+     "blind": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 23.517,
+      "min_fused": 23.033
+     },
+     "position": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 20.433,
+      "min_fused": 14.4
+     },
+     "diameter": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 17.4,
+      "min_fused": 15.567
+     },
+     "extra": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 13.55,
+      "min_fused": 13.1
+     },
+     "scratch": {
+      "n": 30,
+      "fn": 6,
+      "median_fused": 2.767,
+      "min_fused": 0.543
+     },
+     "stain": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 21.35,
+      "min_fused": 4.667
+     },
+     "corner": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 24.917,
+      "min_fused": 14.933
+     }
+    },
+    "per_method_auroc": {
+     "diff": 0.9979,
+     "geometry": 0.9073,
+     "pca": 0.993
+    },
+    "ms_mean": 13.82
+   },
+   "A_front/drift": {
+    "n_ok": 120,
+    "n_nok": 240,
+    "no_part": 0,
+    "fp": 0,
+    "fn": 1,
+    "fpr": 0.0,
+    "fnr": 0.0042,
+    "auroc_fused": 1.0,
+    "recall_at_max_ok": 1.0,
+    "ok_fused_p95": 0.388,
+    "ok_fused_max": 0.575,
+    "per_defect": {
+     "missing": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 28.65,
+      "min_fused": 28.367
+     },
+     "blind": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 24.1,
+      "min_fused": 23.367
+     },
+     "position": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 19.733,
+      "min_fused": 13.733
+     },
+     "diameter": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 15.917,
+      "min_fused": 14.633
+     },
+     "extra": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 13.05,
+      "min_fused": 12.733
+     },
+     "scratch": {
+      "n": 30,
+      "fn": 1,
+      "median_fused": 2.983,
+      "min_fused": 0.933
+     },
+     "stain": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 21.317,
+      "min_fused": 5.0
+     },
+     "corner": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 24.85,
+      "min_fused": 14.933
+     }
+    },
+    "per_method_auroc": {
+     "diff": 0.9979,
+     "geometry": 0.8965,
+     "pca": 0.9895
+    },
+    "ms_mean": 12.93
+   },
+   "A_front/noise": {
+    "n_ok": 120,
+    "n_nok": 240,
+    "no_part": 0,
+    "fp": 0,
+    "fn": 1,
+    "fpr": 0.0,
+    "fnr": 0.0042,
+    "auroc_fused": 1.0,
+    "recall_at_max_ok": 1.0,
+    "ok_fused_p95": 0.416,
+    "ok_fused_max": 0.568,
+    "per_defect": {
+     "missing": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 28.65,
+      "min_fused": 28.333
+     },
+     "blind": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 24.017,
+      "min_fused": 23.267
+     },
+     "position": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 19.767,
+      "min_fused": 13.733
+     },
+     "diameter": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 15.967,
+      "min_fused": 14.633
+     },
+     "extra": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 13.033,
+      "min_fused": 12.767
+     },
+     "scratch": {
+      "n": 30,
+      "fn": 1,
+      "median_fused": 3.033,
+      "min_fused": 0.933
+     },
+     "stain": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 21.517,
+      "min_fused": 5.1
+     },
+     "corner": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 24.833,
+      "min_fused": 14.933
+     }
+    },
+    "per_method_auroc": {
+     "diff": 0.9979,
+     "geometry": 0.8965,
+     "pca": 0.9894
+    },
+    "ms_mean": 12.78
+   },
+   "A_front/nominal": {
+    "n_ok": 120,
+    "n_nok": 240,
+    "no_part": 0,
+    "fp": 0,
+    "fn": 1,
+    "fpr": 0.0,
+    "fnr": 0.0042,
+    "auroc_fused": 1.0,
+    "recall_at_max_ok": 1.0,
+    "ok_fused_p95": 0.386,
+    "ok_fused_max": 0.57,
+    "per_defect": {
+     "missing": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 28.633,
+      "min_fused": 28.367
+     },
+     "blind": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 24.067,
+      "min_fused": 23.3
+     },
+     "position": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 19.733,
+      "min_fused": 13.733
+     },
+     "diameter": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 15.933,
+      "min_fused": 14.6
+     },
+     "extra": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 13.033,
+      "min_fused": 12.733
+     },
+     "scratch": {
+      "n": 30,
+      "fn": 1,
+      "median_fused": 3.067,
+      "min_fused": 0.933
+     },
+     "stain": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 21.467,
+      "min_fused": 5.167
+     },
+     "corner": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 24.85,
+      "min_fused": 14.933
+     }
+    },
+    "per_method_auroc": {
+     "diff": 1.0,
+     "geometry": 0.8966,
+     "pca": 0.9895
+    },
+    "ms_mean": 12.57
+   },
+   "A_front/subtle": {
+    "n_ok": 120,
+    "n_nok": 240,
+    "no_part": 0,
+    "fp": 0,
+    "fn": 32,
+    "fpr": 0.0,
+    "fnr": 0.1333,
+    "auroc_fused": 0.9924,
+    "recall_at_max_ok": 0.8875,
+    "ok_fused_p95": 0.386,
+    "ok_fused_max": 0.57,
+    "per_defect": {
+     "missing": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 28.633,
+      "min_fused": 28.367
+     },
+     "blind": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 24.067,
+      "min_fused": 23.3
+     },
+     "position": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 19.733,
+      "min_fused": 13.733
+     },
+     "diameter": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 15.933,
+      "min_fused": 14.6
+     },
+     "extra": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 13.033,
+      "min_fused": 12.733
+     },
+     "scratch": {
+      "n": 30,
+      "fn": 30,
+      "median_fused": 0.482,
+      "min_fused": 0.286
+     },
+     "stain": {
+      "n": 30,
+      "fn": 2,
+      "median_fused": 6.55,
+      "min_fused": 0.408
+     },
+     "corner": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 24.85,
+      "min_fused": 14.933
+     }
+    },
+    "per_method_auroc": {
+     "diff": 0.9333,
+     "geometry": 0.8908,
+     "pca": 0.9756
+    },
+    "ms_mean": 12.9
+   },
+   "B_back/blur": {
+    "n_ok": 120,
+    "n_nok": 240,
+    "no_part": 0,
+    "fp": 0,
+    "fn": 60,
+    "fpr": 0.0,
+    "fnr": 0.25,
+    "auroc_fused": 0.8941,
+    "recall_at_max_ok": 0.7625,
+    "ok_fused_p95": 0.412,
+    "ok_fused_max": 0.599,
+    "per_defect": {
+     "missing": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 41.183,
+      "min_fused": 39.767
+     },
+     "blind": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 45.067,
+      "min_fused": 39.767
+     },
+     "position": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 26.383,
+      "min_fused": 10.033
+     },
+     "diameter": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 26.967,
+      "min_fused": 16.7
+     },
+     "extra": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 13.333,
+      "min_fused": 13.033
+     },
+     "scratch": {
+      "n": 30,
+      "fn": 30,
+      "median_fused": 0.187,
+      "min_fused": 0.073
+     },
+     "stain": {
+      "n": 30,
+      "fn": 30,
+      "median_fused": 0.227,
+      "min_fused": 0.109
+     },
+     "corner": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 22.667,
+      "min_fused": 14.933
+     }
+    },
+    "per_method_auroc": {
+     "diff": 0.875,
+     "geometry": 0.8873,
+     "pca": 0.8911
+    },
+    "ms_mean": 14.01
+   },
+   "B_back/drift": {
+    "n_ok": 120,
+    "n_nok": 240,
+    "no_part": 0,
+    "fp": 0,
+    "fn": 60,
+    "fpr": 0.0,
+    "fnr": 0.25,
+    "auroc_fused": 0.8895,
+    "recall_at_max_ok": 0.7583,
+    "ok_fused_p95": 0.385,
+    "ok_fused_max": 0.557,
+    "per_defect": {
+     "missing": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 40.567,
+      "min_fused": 39.833
+     },
+     "blind": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 44.383,
+      "min_fused": 39.8
+     },
+     "position": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 26.2,
+      "min_fused": 9.9
+     },
+     "diameter": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 25.75,
+      "min_fused": 20.367
+     },
+     "extra": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 13.133,
+      "min_fused": 12.867
+     },
+     "scratch": {
+      "n": 30,
+      "fn": 30,
+      "median_fused": 0.184,
+      "min_fused": 0.068
+     },
+     "stain": {
+      "n": 30,
+      "fn": 30,
+      "median_fused": 0.2,
+      "min_fused": 0.102
+     },
+     "corner": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 21.7,
+      "min_fused": 14.7
+     }
+    },
+    "per_method_auroc": {
+     "diff": 0.875,
+     "geometry": 0.8866,
+     "pca": 0.8881
+    },
+    "ms_mean": 13.37
+   },
+   "B_back/noise": {
+    "n_ok": 120,
+    "n_nok": 240,
+    "no_part": 0,
+    "fp": 0,
+    "fn": 60,
+    "fpr": 0.0,
+    "fnr": 0.25,
+    "auroc_fused": 0.8901,
+    "recall_at_max_ok": 0.7583,
+    "ok_fused_p95": 0.358,
+    "ok_fused_max": 0.588,
+    "per_defect": {
+     "missing": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 40.567,
+      "min_fused": 39.833
+     },
+     "blind": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 44.4,
+      "min_fused": 39.8
+     },
+     "position": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 26.217,
+      "min_fused": 9.933
+     },
+     "diameter": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 25.817,
+      "min_fused": 20.367
+     },
+     "extra": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 13.133,
+      "min_fused": 12.833
+     },
+     "scratch": {
+      "n": 30,
+      "fn": 30,
+      "median_fused": 0.184,
+      "min_fused": 0.068
+     },
+     "stain": {
+      "n": 30,
+      "fn": 30,
+      "median_fused": 0.19,
+      "min_fused": 0.09
+     },
+     "corner": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 21.7,
+      "min_fused": 14.667
+     }
+    },
+    "per_method_auroc": {
+     "diff": 0.875,
+     "geometry": 0.887,
+     "pca": 0.8881
+    },
+    "ms_mean": 13.13
+   },
+   "B_back/nominal": {
+    "n_ok": 120,
+    "n_nok": 240,
+    "no_part": 0,
+    "fp": 0,
+    "fn": 60,
+    "fpr": 0.0,
+    "fnr": 0.25,
+    "auroc_fused": 0.89,
+    "recall_at_max_ok": 0.7583,
+    "ok_fused_p95": 0.387,
+    "ok_fused_max": 0.563,
+    "per_defect": {
+     "missing": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 40.567,
+      "min_fused": 39.833
+     },
+     "blind": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 44.383,
+      "min_fused": 39.8
+     },
+     "position": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 26.2,
+      "min_fused": 9.9
+     },
+     "diameter": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 25.767,
+      "min_fused": 20.367
+     },
+     "extra": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 13.133,
+      "min_fused": 12.833
+     },
+     "scratch": {
+      "n": 30,
+      "fn": 30,
+      "median_fused": 0.184,
+      "min_fused": 0.067
+     },
+     "stain": {
+      "n": 30,
+      "fn": 30,
+      "median_fused": 0.196,
+      "min_fused": 0.097
+     },
+     "corner": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 21.7,
+      "min_fused": 14.667
+     }
+    },
+    "per_method_auroc": {
+     "diff": 0.875,
+     "geometry": 0.8869,
+     "pca": 0.8884
+    },
+    "ms_mean": 12.93
+   },
+   "B_back/subtle": {
+    "n_ok": 120,
+    "n_nok": 240,
+    "no_part": 0,
+    "fp": 0,
+    "fn": 60,
+    "fpr": 0.0,
+    "fnr": 0.25,
+    "auroc_fused": 0.8899,
+    "recall_at_max_ok": 0.7583,
+    "ok_fused_p95": 0.387,
+    "ok_fused_max": 0.563,
+    "per_defect": {
+     "missing": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 40.567,
+      "min_fused": 39.833
+     },
+     "blind": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 44.383,
+      "min_fused": 39.8
+     },
+     "position": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 26.2,
+      "min_fused": 9.9
+     },
+     "diameter": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 25.767,
+      "min_fused": 20.367
+     },
+     "extra": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 13.133,
+      "min_fused": 12.833
+     },
+     "scratch": {
+      "n": 30,
+      "fn": 30,
+      "median_fused": 0.184,
+      "min_fused": 0.065
+     },
+     "stain": {
+      "n": 30,
+      "fn": 30,
+      "median_fused": 0.196,
+      "min_fused": 0.097
+     },
+     "corner": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 21.7,
+      "min_fused": 14.667
+     }
+    },
+    "per_method_auroc": {
+     "diff": 0.875,
+     "geometry": 0.8869,
+     "pca": 0.8866
+    },
+    "ms_mean": 14.15
+   },
+   "B_front/blur": {
+    "n_ok": 120,
+    "n_nok": 240,
+    "no_part": 0,
+    "fp": 0,
+    "fn": 6,
+    "fpr": 0.0,
+    "fnr": 0.025,
+    "auroc_fused": 1.0,
+    "recall_at_max_ok": 0.9958,
+    "ok_fused_p95": 0.365,
+    "ok_fused_max": 0.495,
+    "per_defect": {
+     "missing": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 41.2,
+      "min_fused": 39.767
+     },
+     "blind": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 37.117,
+      "min_fused": 30.833
+     },
+     "position": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 26.55,
+      "min_fused": 9.833
+     },
+     "diameter": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 27.117,
+      "min_fused": 16.7
+     },
+     "extra": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 13.45,
+      "min_fused": 13.0
+     },
+     "scratch": {
+      "n": 30,
+      "fn": 5,
+      "median_fused": 2.083,
+      "min_fused": 0.481
+     },
+     "stain": {
+      "n": 30,
+      "fn": 1,
+      "median_fused": 19.233,
+      "min_fused": 0.594
+     },
+     "corner": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 22.7,
+      "min_fused": 14.7
+     }
+    },
+    "per_method_auroc": {
+     "diff": 0.9979,
+     "geometry": 0.8975,
+     "pca": 0.997
+    },
+    "ms_mean": 12.74
+   },
+   "B_front/drift": {
+    "n_ok": 120,
+    "n_nok": 240,
+    "no_part": 0,
+    "fp": 0,
+    "fn": 3,
+    "fpr": 0.0,
+    "fnr": 0.0125,
+    "auroc_fused": 1.0,
+    "recall_at_max_ok": 1.0,
+    "ok_fused_p95": 0.368,
+    "ok_fused_max": 0.477,
+    "per_defect": {
+     "missing": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 40.55,
+      "min_fused": 39.767
+     },
+     "blind": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 38.167,
+      "min_fused": 32.333
+     },
+     "position": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 26.15,
+      "min_fused": 9.833
+     },
+     "diameter": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 25.783,
+      "min_fused": 20.333
+     },
+     "extra": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 13.0,
+      "min_fused": 12.733
+     },
+     "scratch": {
+      "n": 30,
+      "fn": 2,
+      "median_fused": 2.35,
+      "min_fused": 0.514
+     },
+     "stain": {
+      "n": 30,
+      "fn": 1,
+      "median_fused": 19.35,
+      "min_fused": 0.8
+     },
+     "corner": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 22.183,
+      "min_fused": 14.0
+     }
+    },
+    "per_method_auroc": {
+     "diff": 1.0,
+     "geometry": 0.8966,
+     "pca": 0.9909
+    },
+    "ms_mean": 12.34
+   },
+   "B_front/noise": {
+    "n_ok": 120,
+    "n_nok": 240,
+    "no_part": 0,
+    "fp": 0,
+    "fn": 3,
+    "fpr": 0.0,
+    "fnr": 0.0125,
+    "auroc_fused": 1.0,
+    "recall_at_max_ok": 1.0,
+    "ok_fused_p95": 0.37,
+    "ok_fused_max": 0.476,
+    "per_defect": {
+     "missing": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 40.633,
+      "min_fused": 39.8
+     },
+     "blind": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 38.133,
+      "min_fused": 32.333
+     },
+     "position": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 26.167,
+      "min_fused": 9.833
+     },
+     "diameter": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 25.733,
+      "min_fused": 20.367
+     },
+     "extra": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 13.017,
+      "min_fused": 12.833
+     },
+     "scratch": {
+      "n": 30,
+      "fn": 2,
+      "median_fused": 2.283,
+      "min_fused": 0.6
+     },
+     "stain": {
+      "n": 30,
+      "fn": 1,
+      "median_fused": 19.4,
+      "min_fused": 0.9
+     },
+     "corner": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 22.15,
+      "min_fused": 14.1
+     }
+    },
+    "per_method_auroc": {
+     "diff": 1.0,
+     "geometry": 0.8947,
+     "pca": 0.9897
+    },
+    "ms_mean": 13.16
+   },
+   "B_front/nominal": {
+    "n_ok": 120,
+    "n_nok": 240,
+    "no_part": 0,
+    "fp": 0,
+    "fn": 3,
+    "fpr": 0.0,
+    "fnr": 0.0125,
+    "auroc_fused": 1.0,
+    "recall_at_max_ok": 1.0,
+    "ok_fused_p95": 0.368,
+    "ok_fused_max": 0.483,
+    "per_defect": {
+     "missing": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 40.55,
+      "min_fused": 39.8
+     },
+     "blind": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 38.217,
+      "min_fused": 32.333
+     },
+     "position": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 26.15,
+      "min_fused": 9.833
+     },
+     "diameter": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 25.767,
+      "min_fused": 20.333
+     },
+     "extra": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 13.017,
+      "min_fused": 12.733
+     },
+     "scratch": {
+      "n": 30,
+      "fn": 2,
+      "median_fused": 2.45,
+      "min_fused": 0.6
+     },
+     "stain": {
+      "n": 30,
+      "fn": 1,
+      "median_fused": 19.233,
+      "min_fused": 0.9
+     },
+     "corner": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 22.15,
+      "min_fused": 14.0
+     }
+    },
+    "per_method_auroc": {
+     "diff": 1.0,
+     "geometry": 0.8974,
+     "pca": 0.9907
+    },
+    "ms_mean": 12.97
+   },
+   "B_front/subtle": {
+    "n_ok": 120,
+    "n_nok": 240,
+    "no_part": 0,
+    "fp": 0,
+    "fn": 32,
+    "fpr": 0.0,
+    "fnr": 0.1333,
+    "auroc_fused": 0.9896,
+    "recall_at_max_ok": 0.925,
+    "ok_fused_p95": 0.368,
+    "ok_fused_max": 0.483,
+    "per_defect": {
+     "missing": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 40.55,
+      "min_fused": 39.8
+     },
+     "blind": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 38.217,
+      "min_fused": 32.333
+     },
+     "position": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 26.15,
+      "min_fused": 9.833
+     },
+     "diameter": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 25.767,
+      "min_fused": 20.333
+     },
+     "extra": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 13.017,
+      "min_fused": 12.733
+     },
+     "scratch": {
+      "n": 30,
+      "fn": 30,
+      "median_fused": 0.447,
+      "min_fused": 0.23
+     },
+     "stain": {
+      "n": 30,
+      "fn": 2,
+      "median_fused": 5.65,
+      "min_fused": 0.194
+     },
+     "corner": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 22.15,
+      "min_fused": 14.0
+     }
+    },
+    "per_method_auroc": {
+     "diff": 0.9354,
+     "geometry": 0.8855,
+     "pca": 0.9742
+    },
+    "ms_mean": 12.62
+   },
+   "C_front_any/blur": {
+    "n_ok": 120,
+    "n_nok": 240,
+    "no_part": 0,
+    "fp": 0,
+    "fn": 13,
+    "fpr": 0.0,
+    "fnr": 0.0542,
+    "auroc_fused": 1.0,
+    "recall_at_max_ok": 1.0,
+    "ok_fused_p95": 0.384,
+    "ok_fused_max": 0.506,
+    "per_defect": {
+     "missing": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 11.017,
+      "min_fused": 8.8
+     },
+     "blind": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 17.167,
+      "min_fused": 6.033
+     },
+     "position": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 13.967,
+      "min_fused": 9.333
+     },
+     "diameter": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 9.95,
+      "min_fused": 2.966
+     },
+     "extra": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 13.533,
+      "min_fused": 13.033
+     },
+     "scratch": {
+      "n": 30,
+      "fn": 13,
+      "median_fused": 1.9,
+      "min_fused": 0.533
+     },
+     "stain": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 22.117,
+      "min_fused": 4.4
+     },
+     "corner": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 18.517,
+      "min_fused": 13.767
+     }
+    },
+    "per_method_auroc": {
+     "diff": 0.9958,
+     "geometry": 0.9225,
+     "pca": 0.9951
+    },
+    "ms_mean": 18.97
+   },
+   "C_front_any/drift": {
+    "n_ok": 120,
+    "n_nok": 240,
+    "no_part": 0,
+    "fp": 0,
+    "fn": 7,
+    "fpr": 0.0,
+    "fnr": 0.0292,
+    "auroc_fused": 1.0,
+    "recall_at_max_ok": 1.0,
+    "ok_fused_p95": 0.355,
+    "ok_fused_max": 0.517,
+    "per_defect": {
+     "missing": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 10.483,
+      "min_fused": 8.9
+     },
+     "blind": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 17.817,
+      "min_fused": 6.0
+     },
+     "position": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 13.333,
+      "min_fused": 8.767
+     },
+     "diameter": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 7.75,
+      "min_fused": 2.961
+     },
+     "extra": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 12.967,
+      "min_fused": 12.567
+     },
+     "scratch": {
+      "n": 30,
+      "fn": 7,
+      "median_fused": 3.367,
+      "min_fused": 0.667
+     },
+     "stain": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 22.333,
+      "min_fused": 4.6
+     },
+     "corner": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 18.25,
+      "min_fused": 13.033
+     }
+    },
+    "per_method_auroc": {
+     "diff": 0.9979,
+     "geometry": 0.9225,
+     "pca": 0.9913
+    },
+    "ms_mean": 17.93
+   },
+   "C_front_any/noise": {
+    "n_ok": 120,
+    "n_nok": 240,
+    "no_part": 0,
+    "fp": 0,
+    "fn": 10,
+    "fpr": 0.0,
+    "fnr": 0.0417,
+    "auroc_fused": 1.0,
+    "recall_at_max_ok": 1.0,
+    "ok_fused_p95": 0.36,
+    "ok_fused_max": 0.528,
+    "per_defect": {
+     "missing": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 10.533,
+      "min_fused": 8.8
+     },
+     "blind": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 17.733,
+      "min_fused": 6.267
+     },
+     "position": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 13.483,
+      "min_fused": 8.767
+     },
+     "diameter": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 7.983,
+      "min_fused": 2.969
+     },
+     "extra": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 13.05,
+      "min_fused": 12.567
+     },
+     "scratch": {
+      "n": 30,
+      "fn": 10,
+      "median_fused": 2.1,
+      "min_fused": 0.538
+     },
+     "stain": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 22.45,
+      "min_fused": 3.867
+     },
+     "corner": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 18.317,
+      "min_fused": 12.467
+     }
+    },
+    "per_method_auroc": {
+     "diff": 0.9958,
+     "geometry": 0.9269,
+     "pca": 0.9875
+    },
+    "ms_mean": 17.72
+   },
+   "C_front_any/nominal": {
+    "n_ok": 120,
+    "n_nok": 240,
+    "no_part": 0,
+    "fp": 0,
+    "fn": 6,
+    "fpr": 0.0,
+    "fnr": 0.025,
+    "auroc_fused": 1.0,
+    "recall_at_max_ok": 1.0,
+    "ok_fused_p95": 0.353,
+    "ok_fused_max": 0.516,
+    "per_defect": {
+     "missing": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 10.45,
+      "min_fused": 8.9
+     },
+     "blind": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 17.833,
+      "min_fused": 6.033
+     },
+     "position": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 13.333,
+      "min_fused": 8.767
+     },
+     "diameter": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 7.75,
+      "min_fused": 2.957
+     },
+     "extra": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 12.967,
+      "min_fused": 12.533
+     },
+     "scratch": {
+      "n": 30,
+      "fn": 6,
+      "median_fused": 3.35,
+      "min_fused": 0.677
+     },
+     "stain": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 22.367,
+      "min_fused": 4.7
+     },
+     "corner": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 18.283,
+      "min_fused": 13.067
+     }
+    },
+    "per_method_auroc": {
+     "diff": 0.9958,
+     "geometry": 0.9227,
+     "pca": 0.9912
+    },
+    "ms_mean": 18.6
+   },
+   "C_front_any/subtle": {
+    "n_ok": 120,
+    "n_nok": 240,
+    "no_part": 0,
+    "fp": 0,
+    "fn": 33,
+    "fpr": 0.0,
+    "fnr": 0.1375,
+    "auroc_fused": 0.9919,
+    "recall_at_max_ok": 0.8667,
+    "ok_fused_p95": 0.353,
+    "ok_fused_max": 0.516,
+    "per_defect": {
+     "missing": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 10.45,
+      "min_fused": 8.9
+     },
+     "blind": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 17.833,
+      "min_fused": 6.033
+     },
+     "position": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 13.333,
+      "min_fused": 8.767
+     },
+     "diameter": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 7.75,
+      "min_fused": 2.957
+     },
+     "extra": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 12.967,
+      "min_fused": 12.533
+     },
+     "scratch": {
+      "n": 30,
+      "fn": 30,
+      "median_fused": 0.406,
+      "min_fused": 0.286
+     },
+     "stain": {
+      "n": 30,
+      "fn": 3,
+      "median_fused": 7.167,
+      "min_fused": 0.271
+     },
+     "corner": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 18.283,
+      "min_fused": 13.067
+     }
+    },
+    "per_method_auroc": {
+     "diff": 0.9333,
+     "geometry": 0.9155,
+     "pca": 0.9755
+    },
+    "ms_mean": 17.25
+   },
+   "D_front_any/blur": {
+    "n_ok": 120,
+    "n_nok": 240,
+    "no_part": 0,
+    "fp": 0,
+    "fn": 10,
+    "fpr": 0.0,
+    "fnr": 0.0417,
+    "auroc_fused": 0.9999,
+    "recall_at_max_ok": 0.9917,
+    "ok_fused_p95": 0.381,
+    "ok_fused_max": 0.497,
+    "per_defect": {
+     "missing": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 18.917,
+      "min_fused": 18.1
+     },
+     "blind": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 14.667,
+      "min_fused": 14.367
+     },
+     "position": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 16.233,
+      "min_fused": 11.467
+     },
+     "diameter": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 11.367,
+      "min_fused": 9.433
+     },
+     "extra": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 13.533,
+      "min_fused": 13.067
+     },
+     "scratch": {
+      "n": 30,
+      "fn": 10,
+      "median_fused": 1.983,
+      "min_fused": 0.478
+     },
+     "stain": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 19.383,
+      "min_fused": 12.533
+     },
+     "corner": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 24.517,
+      "min_fused": 14.933
+     }
+    },
+    "per_method_auroc": {
+     "diff": 0.9979,
+     "geometry": 0.8902,
+     "pca": 0.9737
+    },
+    "ms_mean": 13.92
+   },
+   "D_front_any/drift": {
+    "n_ok": 120,
+    "n_nok": 240,
+    "no_part": 0,
+    "fp": 0,
+    "fn": 7,
+    "fpr": 0.0,
+    "fnr": 0.0292,
+    "auroc_fused": 1.0,
+    "recall_at_max_ok": 0.9958,
+    "ok_fused_p95": 0.406,
+    "ok_fused_max": 0.543,
+    "per_defect": {
+     "missing": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 18.6,
+      "min_fused": 18.233
+     },
+     "blind": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 15.217,
+      "min_fused": 14.733
+     },
+     "position": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 15.767,
+      "min_fused": 11.133
+     },
+     "diameter": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 10.417,
+      "min_fused": 8.767
+     },
+     "extra": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 13.1,
+      "min_fused": 12.733
+     },
+     "scratch": {
+      "n": 30,
+      "fn": 7,
+      "median_fused": 3.033,
+      "min_fused": 0.533
+     },
+     "stain": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 19.3,
+      "min_fused": 12.633
+     },
+     "corner": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 24.2,
+      "min_fused": 14.5
+     }
+    },
+    "per_method_auroc": {
+     "diff": 1.0,
+     "geometry": 0.8912,
+     "pca": 0.9575
+    },
+    "ms_mean": 13.24
+   },
+   "D_front_any/noise": {
+    "n_ok": 120,
+    "n_nok": 240,
+    "no_part": 0,
+    "fp": 0,
+    "fn": 5,
+    "fpr": 0.0,
+    "fnr": 0.0208,
+    "auroc_fused": 1.0,
+    "recall_at_max_ok": 1.0,
+    "ok_fused_p95": 0.386,
+    "ok_fused_max": 0.458,
+    "per_defect": {
+     "missing": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 18.583,
+      "min_fused": 18.267
+     },
+     "blind": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 15.117,
+      "min_fused": 14.567
+     },
+     "position": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 15.8,
+      "min_fused": 11.233
+     },
+     "diameter": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 10.4,
+      "min_fused": 8.7
+     },
+     "extra": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 13.1,
+      "min_fused": 12.767
+     },
+     "scratch": {
+      "n": 30,
+      "fn": 5,
+      "median_fused": 2.5,
+      "min_fused": 0.553
+     },
+     "stain": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 19.283,
+      "min_fused": 12.567
+     },
+     "corner": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 24.233,
+      "min_fused": 14.467
+     }
+    },
+    "per_method_auroc": {
+     "diff": 1.0,
+     "geometry": 0.8905,
+     "pca": 0.9536
+    },
+    "ms_mean": 13.37
+   },
+   "D_front_any/nominal": {
+    "n_ok": 120,
+    "n_nok": 240,
+    "no_part": 0,
+    "fp": 0,
+    "fn": 7,
+    "fpr": 0.0,
+    "fnr": 0.0292,
+    "auroc_fused": 1.0,
+    "recall_at_max_ok": 1.0,
+    "ok_fused_p95": 0.405,
+    "ok_fused_max": 0.545,
+    "per_defect": {
+     "missing": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 18.6,
+      "min_fused": 18.233
+     },
+     "blind": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 15.233,
+      "min_fused": 14.733
+     },
+     "position": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 15.767,
+      "min_fused": 11.0
+     },
+     "diameter": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 10.35,
+      "min_fused": 8.8
+     },
+     "extra": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 13.1,
+      "min_fused": 12.733
+     },
+     "scratch": {
+      "n": 30,
+      "fn": 7,
+      "median_fused": 2.85,
+      "min_fused": 0.593
+     },
+     "stain": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 19.417,
+      "min_fused": 12.533
+     },
+     "corner": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 24.2,
+      "min_fused": 14.567
+     }
+    },
+    "per_method_auroc": {
+     "diff": 1.0,
+     "geometry": 0.8907,
+     "pca": 0.9576
+    },
+    "ms_mean": 13.18
+   },
+   "D_front_any/subtle": {
+    "n_ok": 120,
+    "n_nok": 240,
+    "no_part": 0,
+    "fp": 0,
+    "fn": 30,
+    "fpr": 0.0,
+    "fnr": 0.125,
+    "auroc_fused": 0.9672,
+    "recall_at_max_ok": 0.875,
+    "ok_fused_p95": 0.405,
+    "ok_fused_max": 0.545,
+    "per_defect": {
+     "missing": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 18.6,
+      "min_fused": 18.233
+     },
+     "blind": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 15.233,
+      "min_fused": 14.733
+     },
+     "position": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 15.767,
+      "min_fused": 11.0
+     },
+     "diameter": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 10.35,
+      "min_fused": 8.8
+     },
+     "extra": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 13.1,
+      "min_fused": 12.733
+     },
+     "scratch": {
+      "n": 30,
+      "fn": 30,
+      "median_fused": 0.335,
+      "min_fused": 0.258
+     },
+     "stain": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 5.617,
+      "min_fused": 1.033
+     },
+     "corner": {
+      "n": 30,
+      "fn": 0,
+      "median_fused": 24.2,
+      "min_fused": 14.567
+     }
+    },
+    "per_method_auroc": {
+     "diff": 0.9396,
+     "geometry": 0.878,
+     "pca": 0.9122
+    },
+    "ms_mean": 12.58
+   }
+  },
+  "total": {
+   "n_ok": 3600,
+   "n_nok": 7200,
+   "no_part": 0,
+   "fp": 0,
+   "fn": 816,
+   "fpr": 0.0,
+   "fnr": 0.1133,
+   "auroc_fused": 0.9556,
+   "recall_at_max_ok": 0.8949,
+   "ok_fused_p95": 0.405,
+   "ok_fused_max": 0.703,
+   "per_defect": {
+    "missing": {
+     "n": 900,
+     "fn": 0,
+     "median_fused": 28.767,
+     "min_fused": 8.8
+    },
+    "blind": {
+     "n": 900,
+     "fn": 0,
+     "median_fused": 26.5,
+     "min_fused": 6.0
+    },
+    "position": {
+     "n": 900,
+     "fn": 0,
+     "median_fused": 19.4,
+     "min_fused": 8.767
+    },
+    "diameter": {
+     "n": 900,
+     "fn": 0,
+     "median_fused": 19.917,
+     "min_fused": 2.957
+    },
+    "extra": {
+     "n": 900,
+     "fn": 0,
+     "median_fused": 13.133,
+     "min_fused": 12.533
+    },
+    "scratch": {
+     "n": 900,
+     "fn": 505,
+     "median_fused": 0.696,
+     "min_fused": 0.065
+    },
+    "stain": {
+     "n": 900,
+     "fn": 311,
+     "median_fused": 10.367,
+     "min_fused": 0.058
+    },
+    "corner": {
+     "n": 900,
+     "fn": 0,
+     "median_fused": 22.933,
+     "min_fused": 12.467
+    }
+   },
+   "per_method_auroc": {
+    "diff": 0.9489,
+    "geometry": 0.8956,
+    "pca": 0.9435
+   },
+   "ms_mean": 13.97
+  },
+  "train_s_mean": 0.662,
+  "references_excluded": 0
+ }
+}

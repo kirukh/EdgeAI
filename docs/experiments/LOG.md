@@ -129,3 +129,14 @@ Per-method AUROC: diff 0.9486, pca 0.9469, geometry 0.8956 (geometry is not mean
   smooth, the higher peak helps. The smoothing optimum of the current post-processing is σ ≈ 0.8 (IMG-001).
 * **Decision: REJECT.** Mixed, no clear benefit, smaller margins. Reverted.
 
+## IMG-005 – Less pre-smoothing in the edge representation (Sobel pre-blur 5 × 5 → 3 × 3) — **REJECT**
+
+* **Hypothesis.** `pca[edges]` smooths with 5 × 5 before the Sobel and then shrinks the image ≈ 4.6× (INTER_AREA);
+  the shrinking already averages noise, so a 3 × 3 pre-blur keeps more scratch gradient energy → higher PCA residual.
+* **Change.** `representations._edges`: GaussianBlur (5, 5) → (3, 3). Affects only the `edges` representation
+  (production: PCA). **Data.** Dev seeds, baseline = IMG-001. `results/img005_dev.json`.
+* **Result.** FN 817 → 816 (−1), FP 0 → 0, flips 1 improved / 0 worsened. PCA AUROC 0.9469 → 0.9435 (worse),
+  good-part fused p95 0.400 → 0.405 (less margin), scratch median score 0.649 → 0.696.
+* **Run time.** 11.9 → 11.9 ms/part.
+* **Decision: REJECT.** No relevant FN benefit, PCA separation and good-part margin slightly worse. Reverted.
+
