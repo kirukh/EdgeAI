@@ -100,3 +100,17 @@ Per-method AUROC: diff 0.9486, pca 0.9469, geometry 0.8956 (geometry is not mean
 * **Decision: REJECT.** Benefit too small and not clearly significant for +11 % inspection time on the Pi;
   slight loss of margin on good parts. Change reverted completely (`git checkout qc/alignment.py`).
 
+## IMG-003 – Higher input resolution for the PCA anomaly detection (`pca_size` 96 → 128) — **REJECT**
+
+* **Hypothesis.** The edge image (~450 px wide canvas) is shrunk to 96 px with INTER_AREA (factor ≈ 4.6), which
+  dilutes a 2 px scratch; 128 px keeps more of its energy → higher PCA residual on scratches.
+* **Change.** `MethodConfig.pca_size` default 96 → 128. **Data.** Dev seeds, baseline = IMG-001.
+  `results/img003_dev.json`.
+* **Result.** FN 817 → 825 (+8), FP 0 → 0. Flips: 0 improved, 8 worsened (all scratches, front light, seed 2).
+  Scratch median score 0.649 → 0.633; PCA AUROC 0.9469 → 0.9450; all other defect types unchanged.
+* **Run time.** 11.9 → 11.5 ms/part (no relevant difference).
+* **Analysis.** The PCA threshold is calibrated leave-one-out on the good parts (1.5 × max LOO residual). At the
+  higher resolution the residual of good parts (texture, edge jitter) grows more than the scratch residual, so the
+  threshold rises faster than the signal. Hypothesis refuted.
+* **Decision: REJECT.** Reverted (`git checkout qc/config.py`).
+
