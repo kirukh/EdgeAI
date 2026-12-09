@@ -25,6 +25,7 @@ Harness: `tools/img_eval.py` (summaries in `experiments/results/`, per-image rec
 | IMG-011 | 11 Histogram equalisation | diff on the globally equalised grey image | REJECT | 784 → 1591 | 0 → 14 |
 | IMG-012a | 12 Unsharp (vary) | sharpening amount 1.0 → 0.5 | REJECT | 784 → 803 | 0 → 0 |
 | IMG-012b | 12 Unsharp (vary) | sharpening amount 1.0 → 1.5 | REJECT | 784 → 774 | 0 → 0 |
+| IMG-013 | 13 Laplacian | Laplacian instead of unsharp detail (interior) | REJECT | 784 → 811 | 0 → 0 |
 
 Numbering note: experiment IDs are in the order the experiments were run; the plan step (section 69) is given
 alongside. Phase 1 (camera) and phase 19 (Raspberry Pi) need the hardware – see the end of this file.
@@ -311,4 +312,15 @@ not a pre-processing topic. From now on every candidate must keep 2 / 120 and 8 
 * **Decision: REJECT both.** 0.5 is clearly worse. 1.5 gains 10 FN, almost all in the defocus condition, sign test
   only p ≈ 0.03, at a higher noise risk on real surfaces → no clear benefit. Amount stays 1.0. Re-evaluate with real
   images (recommendation).
+
+## IMG-013 – Laplacian sharpening instead of unsharp masking (plan 13) — **REJECT**
+
+* **Hypothesis.** `n − 0.2 · Laplacian(n)` (the plan's value; same interior mask as IMG-008) sharpens thin lines
+  with a smaller kernel and less computation.
+* **Change.** `_sharp`: detail `n − Gauss_σ=1(n)` → `−0.2 · Laplacian_3×3(n)`. Baseline = IMG-008.
+  Report [`evaluation_runs/IMG-013.md`](evaluation_runs/IMG-013.md).
+* **Result.** FN 784 → 811 (+27), flips 0 improved / 27 worsened, scratch 474 → 500; FP 0, teach-in 2 / 8 unchanged.
+* **Analysis.** With coefficient 0.2 the boost of a 2 px line is smaller than the unsharp mask's (amount 1, σ 1);
+  the Laplacian also reacts mostly to single-pixel detail, which the following smoothing removes again.
+* **Decision: REJECT.** Reverted; IMG-008 stays.
 
