@@ -1,7 +1,27 @@
 # Image optimisation – experiment log
 
-Plan and rules: [`../image_optimization_plan.md`](../image_optimization_plan.md).
-Harness: `tools/img_eval.py` (summaries in `results/`, per-image records in the git-ignored `data/experiments/`).
+Plan: [`image_optimization_plan.md`](image_optimization_plan.md) · immutable baseline:
+[`image_optimization_baseline.md`](image_optimization_baseline.md) · failure catalogue:
+[`image_failure_catalog.md`](image_failure_catalog.md) · comparison reports: [`evaluation_runs/`](evaluation_runs/).
+Harness: `tools/img_eval.py` (summaries in `experiments/results/`, per-image records in the git-ignored
+`data/experiments/`).
+
+## Overview
+
+| ID | Plan step | Change | Decision | FN (dev) | FP (dev) |
+|---|---|---|---|---|---|
+| INF-001 | 01/02/20 | reproducible evaluation harness, dev/final seeds, difficult-case conditions | – | 839 (baseline) | 0 |
+| IMG-001 | 07 Gaussian | `diff_blur` 5 → 3 | **KEEP** | 839 → 817 | 0 → 0 |
+| IMG-002 | 41 Subpixel/warp | bicubic alignment warp | REJECT | 817 → 810 | 0 → 0 |
+| IMG-003 | 32 PCA | `pca_size` 96 → 128 | REJECT | 817 → 825 | 0 → 0 |
+| IMG-004 | 07 Gaussian | `diff_blur` 3 → 1 | REJECT | 817 → 815 | 0 → 0 |
+| IMG-005 | 14 Sobel | edge pre-blur 5 × 5 → 3 × 3 | REJECT | 817 → 816 | 0 → 0 |
+| IMG-006 | 10 CLAHE | diff on CLAHE image | REJECT | 817 → 1054 | 0 → 0 |
+| IMG-007 | 12 Unsharp | unsharp mask (whole image) | INVESTIGATE | 817 → 781 | 0 → 0 |
+| INF-002 | 26/18 | clean teach-in check | – | – | – |
+
+Numbering note: experiment IDs are in the order the experiments were run; the plan step (section 69) is given
+alongside. Phase 1 (camera) and phase 19 (Raspberry Pi) need the hardware – see the end of this file.
 All runs: development seeds 1–3, 6 scenarios × 5 conditions, 10 800 test images (3 600 good, 7 200 defective);
 production configuration (geometry + diff[norm] + pca[edges], fusion). Times: this x86 container, one worker per
 core and single-threaded OpenCV (indicative; relative comparison only – the Pi is roughly 5–10× slower).
@@ -19,7 +39,9 @@ largest good-part score, per-image flip comparison, sequential timing.
 
 **Reproducibility check.** Two complete runs of the baseline: bit-identical (0 image flips, all metrics equal).
 
-## Baseline (commit before IMG-001) – `results/baseline_dev.json`
+## Baseline (commit before IMG-001) – `experiments/results/baseline_dev.json`
+
+Full, immutable record: [`image_optimization_baseline.md`](image_optimization_baseline.md).
 
 | condition | FP | FN | FPR | FNR | AUROC fused | recall@maxOK | OK p95 | ms/part |
 |---|---|---|---|---|---|---|---|---|

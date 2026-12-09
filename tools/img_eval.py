@@ -186,6 +186,11 @@ def summarize(records: list[dict]) -> dict:
         "no_part": no_part,
         "fp": fp,
         "fn": fn,
+        "tp": len(nok) - fn,
+        "tn": len(ok) - fp,
+        "accuracy": round((len(ok) - fp + len(nok) - fn) / max(1, len(records)), 4),
+        "precision": round((len(nok) - fn) / max(1, len(nok) - fn + fp), 4),
+        "recall": round((len(nok) - fn) / max(1, len(nok)), 4),
         "fpr": round(fp / max(1, len(ok)), 4),
         "fnr": round(fn / max(1, len(nok)), 4),
         "auroc_fused": round(auroc(ok_f, nok_f), 4),
@@ -236,12 +241,25 @@ def cmd_run(args) -> None:
 
 
 def print_summary(agg: dict) -> None:
-    cols = ("FP", 4), ("FN", 4), ("FPR", 6), ("FNR", 6), ("AUROC", 7), ("R@maxOK", 8), ("OKp95", 6), ("ms", 6)
+    cols = (
+        ("FP", 4),
+        ("FN", 4),
+        ("Acc", 6),
+        ("Prec", 6),
+        ("Recall", 6),
+        ("FPR", 6),
+        ("FNR", 6),
+        ("AUROC", 7),
+        ("R@maxOK", 8),
+        ("OKp95", 6),
+        ("ms", 6),
+    )
     hdr = f"{'condition':10s} " + " ".join(f"{c:>{w}s}" for c, w in cols)
     print(hdr)
     for c, s in [*agg["by_condition"].items(), ("TOTAL", agg["total"])]:
         print(
-            f"{c:10s} {s['fp']:4d} {s['fn']:4d} {s['fpr']:6.3f} {s['fnr']:6.3f} {s['auroc_fused']:7.4f} "
+            f"{c:10s} {s['fp']:4d} {s['fn']:4d} {s['accuracy']:6.3f} {s['precision']:6.3f} {s['recall']:6.3f} "
+            f"{s['fpr']:6.3f} {s['fnr']:6.3f} {s['auroc_fused']:7.4f} "
             f"{s['recall_at_max_ok']:8.4f} {s['ok_fused_p95']:6.3f} {s['ms_mean']:6.1f}"
         )
     print(
@@ -256,6 +274,8 @@ def _load(p: str) -> dict:
     full = Path("data/experiments") / Path(p).name
     if "runs" not in d and full.exists():
         d = json.loads(full.read_text(encoding="utf-8"))
+    if "runs" in d:  # recompute → summaries written by older harness versions get the current metrics
+        d["summary"] = aggregate(d["runs"])
     return d
 
 
@@ -265,6 +285,9 @@ def cmd_compare(args) -> None:
     keys = [
         ("fp", "d"),
         ("fn", "d"),
+        ("recall", ".4f"),
+        ("precision", ".4f"),
+        ("accuracy", ".4f"),
         ("auroc_fused", ".4f"),
         ("recall_at_max_ok", ".4f"),
         ("ok_fused_p95", ".3f"),
@@ -308,6 +331,8 @@ def cmd_compare(args) -> None:
         good = [f for f in flips if (f[1]["label"] == "ok") == (f[2]["status"] == "OK")]
         bad = [f for f in flips if f not in good]
         print(f"\nflips: {len(good)} improved, {len(bad)} worsened")
+        if args.md:
+            write_report(args.md, args.title or Path(args.new).stem, a, b, (len(good), len(bad)))
         for i, x, y in bad[:30]:
             print(f"  WORSE  {i:34s} {x['label']:9s} {x['status']}→{y['status']}  fused {x['fused']}→{y['fused']}")
         for i, x, y in good[:30]:
@@ -326,6 +351,50 @@ def _teach_job(job: tuple) -> tuple[str, int, int]:
     return scen, len(model.report["references_excluded"]), len(model.report["references_suspect"])
 
 
+def write_report(path: str, title: str, a: dict, b: dict, flips: tuple[int, int] | None) -> None:
+    """Markdown comparison report (docs/evaluation_runs/<ID>.md)."""
+    sa, sb = a["summary"], b["summary"]
+    rows = [
+        ("Recall", "recall", 100, "%"),
+        ("Precision", "precision", 100, "%"),
+        ("Accuracy", "accuracy", 100, "%"),
+        ("FPR", "fpr", 100, "%"),
+        ("FNR", "fnr", 100, "%"),
+        ("FP", "fp", 1, ""),
+        ("FN", "fn", 1, ""),
+        ("AUROC (fused score)", "auroc_fused", 1, ""),
+        ("Recall at max. good score", "recall_at_max_ok", 100, "%"),
+        ("Good parts, fused score p95", "ok_fused_p95", 1, ""),
+        ("ms/part (parallel run, indicative)", "ms_mean", 1, ""),
+    ]
+    out = [
+        f"# {title}",
+        "",
+        f"Baseline: `{a.get('label', '')}` · New: `{b.get('label', '')}` · split `{b.get('split')}`",
+        "",
+    ]
+    out += ["| Metric | Baseline | New | Δ |", "|---|---|---|---|"]
+    for name, k, f, u in rows:
+        x, y = sa["total"][k] * f, sb["total"][k] * f
+        out.append(f"| {name} | {x:.4g}{u} | {y:.4g}{u} | {y - x:+.4g}{u} |")
+    out += ["", "| Condition | FP | FN | Recall |", "|---|---|---|---|"]
+    for c in sa["by_condition"]:
+        x, y = sa["by_condition"][c], sb["by_condition"][c]
+        out.append(f"| {c} | {x['fp']}→{y['fp']} | {x['fn']}→{y['fn']} | {x['recall']:.4f}→{y['recall']:.4f} |")
+    out += ["", "| Defect type | FN | Detection | median score |", "|---|---|---|---|"]
+    for d, x in sa["total"]["per_defect"].items():
+        y = sb["total"]["per_defect"][d]
+        out.append(
+            f"| {d} | {x['fn']}→{y['fn']} | {1 - x['fn'] / x['n']:.1%}→{1 - y['fn'] / y['n']:.1%} | "
+            f"{x['median_fused']}→{y['median_fused']} |"
+        )
+    if flips:
+        out += ["", f"Image flips: {flips[0]} improved, {flips[1]} worsened."]
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    Path(path).write_text("\n".join(out) + "\n", encoding="utf-8")
+    print(f"report → {path}")
+
+
 def cmd_teachin(args) -> None:
     """Clean teach-ins only (good parts): how often is a GOOD reference excluded or reported as suspect?"""
     jobs = [(*s, seed) for s in SCENARIOS for seed in range(2000, 2000 + args.n)]
@@ -341,8 +410,16 @@ def cmd_teachin(args) -> None:
 
 
 def cmd_timing(args) -> None:
-    """Sequential timing (single process, default OpenCV threads) of training and inspection."""
+    """Sequential timing (single process, default OpenCV threads) per processing stage + peak memory.
+
+    Stages: alignment (detection, rotation search, ECC, rendering), each method, fusion. ``total`` = model.inspect.
+    """
+    import resource
+
+    from qc.model import decide
+
     os.environ.pop("OMP_NUM_THREADS", None)
+    stages = ["align", "geometry", "diff", "pca", "fusion", "total"]
     rows = []
     for scen, pt, light, any_angle in SCENARIOS:
         train, test = make_sets(pt, light, any_angle, "nominal", 1)
@@ -350,13 +427,29 @@ def cmd_timing(args) -> None:
         frames = [f for f, _ in test][: args.n]
         for f in frames[:3]:
             model.inspect(f, visualize=False)  # warm-up (caches)
-        t = time.perf_counter()
+        acc = dict.fromkeys(stages, 0.0)
         for f in frames:
+            t = time.perf_counter()
+            a = model.align(f)
+            acc["align"] += time.perf_counter() - t
+            res = []
+            for k, m in model.methods.items():
+                t = time.perf_counter()
+                res.append(m.score(a, model.sensitivity.get(k, 1.0), model.mm_per_px))
+                acc[k] += time.perf_counter() - t
+            t = time.perf_counter()
+            decide(res, model.method_cfg)
+            acc["fusion"] += time.perf_counter() - t
+            t = time.perf_counter()
             model.inspect(f, visualize=False)
-        rows.append((scen, (time.perf_counter() - t) * 1000 / len(frames)))
-    for s, ms in rows:
-        print(f"{s:14s} {ms:6.1f} ms/part")
-    print(f"{'mean':14s} {np.mean([r[1] for r in rows]):6.1f} ms/part")
+            acc["total"] += time.perf_counter() - t
+        rows.append((scen, {k: v * 1000 / len(frames) for k, v in acc.items()}))
+    print(f"{'ms/part':14s} " + " ".join(f"{k:>9s}" for k in stages))
+    for scen, v in rows:
+        print(f"{scen:14s} " + " ".join(f"{v[k]:9.2f}" for k in stages))
+    mean = {k: float(np.mean([v[k] for _, v in rows])) for k in stages}
+    print(f"{'mean':14s} " + " ".join(f"{mean[k]:9.2f}" for k in stages))
+    print(f"peak RSS {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024:.0f} MB")
 
 
 def main() -> None:
@@ -375,6 +468,8 @@ def main() -> None:
     c.add_argument("base")
     c.add_argument("new")
     c.add_argument("--detail", action="store_true")
+    c.add_argument("--md", help="write a Markdown comparison report")
+    c.add_argument("--title", default="")
     c.set_defaults(func=cmd_compare)
     ti = sub.add_parser("teachin")
     ti.add_argument("--n", type=int, default=20, help="teach-ins per scenario (seeds 2000…)")
