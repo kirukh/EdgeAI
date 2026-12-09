@@ -428,6 +428,8 @@ of the whole part (`part_size_pct`); the reference values of v2.2.0 were re-meas
 | ID | Topic | Change | Decision | FN (dev) | FP (dev) |
 |---|---|---|---|---|---|
 | IMG-017 | FAIL-006 scale | scale compensation in the fine alignment + part size check in geometry | **KEEP** | 784 → 784 | 0 → 0 |
+| IMG-018 | FAIL-001 opening | line cleanup instead of the 3 × 3 opening (whole part) | INVESTIGATE | 784 → 692 | 0 → 20 |
+| IMG-018b | FAIL-001 opening | line cleanup inside the material only, 3 × 3 opening at the edges | **KEEP** | 784 → 709 | 0 → 0 |
 
 ## IMG-017 – Scale compensation in the fine alignment + part size check (FAIL-006)
 
@@ -492,3 +494,50 @@ sizes).**
 cause. **Note for live operation:** ±2 % linear is a default; for parts with a real size tolerance set
 `method.size_tol_ratio` from the drawing (e.g. 0.005 for ±0.5 %). If parts of different height run under the same
 model, the camera should be mounted so that the height difference stays well below 2 % of the working distance.
+
+## IMG-018 – Line cleanup of the deviation map instead of the 3 × 3 opening (FAIL-001, cause 2)
+
+**Hypothesis.** The 3 × 3 opening after thresholding the z-map removes every region thinner than 3 px – the
+main reason why thin scratches are missed (diagnosis in FAIL-001: 100–230 px above the threshold, 0–30 px after
+the opening). A union of openings with 5 px line elements in 4 directions keeps regions that are thin but
+elongated (scratches) and still removes isolated pixels and specks. The minimum area stays learned by
+leave-one-out with the same cleanup, so the threshold adapts.
+
+**Change.** `DiffMethod._clean`, new setting `method.diff_cleanup` = "lines" (models taught in before: "open3").
+
+**Result (dev).** FN 784 → 692 (92 better / **20 worse**), **FP 0 → 20**, 12 references excluded in the
+teach-ins (before 0). All new false alarms are B under backlight, seed 3. Analysis (`fp_probe`): every NOK
+region is a 1 px wide line of 30–54 px exactly along the long edges of the slot (bbox height 1, 0 % of its
+pixels in the material interior) – the normal ±0.5 px position scatter of the hole produces a one-pixel line of
+large z along the edge, which the 3 × 3 opening had removed. **INVESTIGATE**: same mechanism as FAIL-005 (IMG-007).
+
+## IMG-018b – Line cleanup only inside the material (≥ 3 px away from outline and holes)
+
+**Change.** As IMG-018, but the line openings are only applied inside the material eroded by 7 × 7 (the same
+interior definition as IMG-008); at the edges the 3 × 3 opening stays. The interior mask is learned in the
+teach-in from the part masks of the references and stored with the model (`diff__interior`; older models do not
+have it → 3 × 3 opening).
+
+**Results.**
+* Dev: FN 784 → 709 (−75), **75 better / 0 worse**, FP 0 → 0, references excluded 0 → 0. Scratch FN 474 → 401,
+  median scratch score 0.80 → 2.87 (the scratches are now detected clearly, not at the limit); good-part p95 score
+  unchanged (0.400). AUROC diff 0.9497 → 0.9556, recall at max. good score 0.8985 → 0.9062.
+  Report: `evaluation_runs/IMG-018b.md`.
+* Robustness (`robust_img017.json` → `robust_img018b.json`): front-light surface FN under all perturbations
+
+| perturbation | none | bright −20/−10/+10 % | bright +20 % | contrast ±15 % | blur 0.8 | noise 4 | gradient | scale 99/101 % |
+|---|---|---|---|---|---|---|---|---|
+| IMG-017 | 12 | 13 / 13 / 18 | 42 | 12 / 22 | 13 | 10 | 19 | 11 / 11 |
+| IMG-018b | **0** | **0 / 0 / 0** | **12** | **0 / 0** | **0** | **0** | **0** | **0 / 0** |
+
+  FP unchanged everywhere (0, except the intended size rejections at 97/98/102/103 %). The remaining 120 FN per
+  perturbation are the backlight surface defects (FAIL-002, physical limit).
+* Detection limits: scratch contrast 0.5 × : 0 → 19 %, 0.75 × : 19 → **96 %**, 1.0 × : 95 → **100 %**; position,
+  diameter, part size unchanged (±1 part of 120).
+* Clean teach-in check: 2/120 excluded, 8/120 suspects (unchanged).
+* Sequential timing (ms/part, mean of 6 scenarios): diff 1.82 → 2.06–2.10 (+0.25 ms, four extra openings), total
+  13.3–13.6 vs. 14.4 before (within the run-to-run noise).
+* Tests: 81 passed (new: thin line inside kept / edge line and speck removed / "open3" behaviour; old model keeps
+  "open3").
+
+**Decision: KEEP.**

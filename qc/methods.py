@@ -657,6 +657,14 @@ class GeometryMethod(Method):
 # ---------------------------------------------------------------------------
 # Reference image comparison (difference map)
 # ---------------------------------------------------------------------------
+_LINE_KERNELS = [
+    np.ones((1, 5), np.uint8),
+    np.ones((5, 1), np.uint8),
+    np.eye(5, dtype=np.uint8),
+    np.fliplr(np.eye(5, dtype=np.uint8)).copy(),
+]
+
+
 class DiffMethod(Method):
     name = "diff"
 
@@ -679,6 +687,8 @@ class DiffMethod(Method):
         X = all_x[normal]
         filled = (np.mean([samples[i].filled_mask > 0 for i in normal], axis=0) > 0.5).astype(np.uint8)
         self.region = (cv2.dilate(filled, np.ones((9, 9), np.uint8)) > 0).astype(np.float32)
+        material = (np.mean([samples[i].part_mask > 0 for i in normal], axis=0) > 0.5).astype(np.uint8)
+        self.interior = cv2.erode(material, _K_EDGE)
         floor = self.cfg.diff_sigma_floor
         self.mean = X.mean(0)
         self.std = np.maximum(X.std(0, ddof=1) if len(X) > 1 else np.zeros_like(self.mean), floor)
@@ -705,9 +715,25 @@ class DiffMethod(Method):
             "min_area_px": round(self.min_area, 1),
         }
 
-    @staticmethod
-    def _clean(b):
-        return cv2.morphologyEx(b.astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+    interior: np.ndarray | None = None  # material ≥ 3 px away from outline and holes (line cleanup)
+
+    def _clean(self, b):
+        """Removes isolated noise pixels from the binary deviation map.
+
+        "open3": 3 × 3 opening – also removes every region thinner than 3 px (thin scratches).
+        "lines": inside the material (≥ 3 px away from outline and holes) the union of openings with
+        5 px line elements in 4 directions – a region survives if it extends ≥ 5 px along at least
+        one direction, so 1–2 px wide scratches are kept, isolated pixels and specks are removed.
+        At the edges the 3 × 3 opening stays: there the normal position scatter of good parts
+        produces exactly such 1 px lines along the edge."""
+        b = b.astype(np.uint8)
+        opened = cv2.morphologyEx(b, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+        if self.cfg.diff_cleanup == "open3" or self.interior is None:
+            return opened
+        lines = np.zeros_like(b)
+        for k in _LINE_KERNELS:
+            lines |= cv2.morphologyEx(b, cv2.MORPH_OPEN, k)
+        return opened | (lines & self.interior)
 
     def score(self, s, sens=1.0, mm_per_px=None):
         sens = max(float(sens), 1e-3)
@@ -733,6 +759,7 @@ class DiffMethod(Method):
         return (
             {"min_area": self.min_area, "report": self.report},
             {"mean": self.mean, "std": self.std, "region": self.region}
+            | ({"interior": self.interior} if self.interior is not None else {})
             | ({"accept_dev": self.accept_dev} if self.accept_dev is not None else {}),
         )
 
@@ -740,6 +767,7 @@ class DiffMethod(Method):
         self.min_area = meta["min_area"]
         self.report = meta.get("report", {})
         self.mean, self.std, self.region = arrays["mean"], arrays["std"], arrays["region"]
+        self.interior = arrays.get("interior")  # missing in older models (→ 3 × 3 opening only)
         self.accept_dev = arrays.get("accept_dev")
 
 

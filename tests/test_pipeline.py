@@ -144,7 +144,7 @@ def test_save_load_roundtrip(tmp_path, front_model):
     assert sorted(p.name for p in tmp_path.iterdir()) == ["A-front"]
 
 
-def test_model_without_scale_compensation_keeps_its_alignment(tmp_path, front_model):
+def test_model_taught_in_before_2_3_keeps_its_behaviour(tmp_path, front_model):
     """Models taught in before the scale compensation keep their (rigid) alignment and get no size check."""
     import json
 
@@ -152,11 +152,13 @@ def test_model_without_scale_compensation_keeps_its_alignment(tmp_path, front_mo
     meta_path = tmp_path / "A-front" / "meta.json"
     meta = json.loads(meta_path.read_text())
     del meta["localization"]["max_scale_change"]
+    del meta["method_config"]["diff_cleanup"]
     for k in ("size_ref", "size_std", "size_accept"):
         del meta["methods"]["geometry"][k]
     meta_path.write_text(json.dumps(meta))
     old = QCModel.load(tmp_path / "A-front")
     assert old.loc_cfg.max_scale_change == 0.0
+    assert old.method_cfg.diff_cleanup == "open3"  # its thresholds were learned with the 3 × 3 opening
     rng = np.random.default_rng(24)
     f = frames("A", "front", 1, rng)[0]
     assert old.align(_scaled(f, 1.04)).size_ratio == 1.0

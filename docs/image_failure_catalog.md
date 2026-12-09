@@ -18,8 +18,12 @@ Experiments: [`image_optimization_experiments.md`](image_optimization_experiment
   smoothing: REJECT (mixed; regions too thin for the opening). IMG-003/005 PCA resolution / edge pre-blur: REJECT.
   IMG-006 CLAHE: REJECT (+237 FN). IMG-007 unsharp mask: −36 FN but a teach-in side effect (FAIL-005) →
   INVESTIGATE; IMG-008 interior-only sharpening: KEEP (−33 FN). Front-light scratch FN 228 → 174.
-* **Open.** Cause 2 is detection logic (post-processing of the binary deviation map), plan step 17 "Morphological
-  Opening" – candidate for a later, separately reported experiment.
+* **Phase 2 (released by the user).** Cause 2 solved by IMG-018b: line cleanup inside the material, 3 × 3 opening
+  kept at the edges (IMG-018 without that restriction: 20 false alarms from 1 px edge lines). Dev FN 784 → 709,
+  0 worse; front-light surface defects under every robustness perturbation detected except bright +20 %
+  (clipping, FAIL-007: 42 → 12); scratch detection at 0.75 × contrast 19 → 96 %. Open: scratches below half the
+  nominal contrast (z-threshold / sigma floor – not changed: would raise the false-alarm risk on real surfaces
+  without real images to check it).
 
 ## FAIL-002 – Surface defects under backlight
 
@@ -59,7 +63,10 @@ Experiments: [`image_optimization_experiments.md`](image_optimization_experiment
 * **Status.** Not a pre-processing topic. Options (need a decision – alignment/detection logic): estimate the scale
   in the ECC step (similarity instead of Euclidean motion) – but this would also normalise away a real "part too
   large/small" deviation, which then must be checked by geometry; or rely on the drift monitor (area tolerance
-  3 %, currently too loose for this). **Reported, not changed.**
+  3 %, currently too loose for this).
+* **Solved in phase 2 (IMG-017).** Scale compensation in the fine alignment (only for a size change > 0.25 %, up to
+  ±4 %) + explicit size check `PART_SIZE` (±2 %) + drift area tolerance 2 %. Scale 99/101 %: 600 → 0 false
+  alarms; ±3 % is rejected on purpose with the message "part larger/smaller (or camera moved)".
 
 ## FAIL-007 – Brighter lighting (+20 %) hides bright scratches
 

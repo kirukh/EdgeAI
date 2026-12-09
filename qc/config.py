@@ -134,6 +134,9 @@ class MethodConfig:
     diff_sigma_floor: float = 0.04
     diff_blur: int = 3
     diff_min_area_px: int = 30
+    # Noise removal in the binary deviation map: "lines" (keeps 1–2 px wide scratches) or
+    # "open3" (3 × 3 opening, removes everything thinner than 3 px – models taught in before 2.3)
+    diff_cleanup: str = "lines"
 
     # --- PCA anomaly detection (ML) ---
     pca_size: int = 96  # width of the downscaled image
@@ -284,6 +287,7 @@ class AppConfig:
         one_of("method.diff_representation", self.method.diff_representation, tuple(REPRESENTATIONS))
         one_of("method.pca_representation", self.method.pca_representation, tuple(REPRESENTATIONS))
         one_of("method.decision", self.method.decision, ("fusion", "or"))
+        one_of("method.diff_cleanup", self.method.diff_cleanup, ("lines", "open3"))
         at_least("method.screen_k", self.method.screen_k, 2.0)
         if not 0 < self.method.screen_max_ratio <= 0.5:
             errors.append(f"method.screen_max_ratio = {self.method.screen_max_ratio!r} – must be > 0 and ≤ 0.5")

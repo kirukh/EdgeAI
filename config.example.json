@@ -70,6 +70,7 @@
     "diff_sigma_floor": 0.04,
     "diff_blur": 3,
     "diff_min_area_px": 30,
+    "diff_cleanup": "lines",
     "pca_size": 96,
     "pca_variance": 0.95,
     "pca_margin": 1.5,

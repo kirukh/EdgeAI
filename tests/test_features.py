@@ -484,3 +484,22 @@ def test_pi_camera_source_against_fake_picamera2(monkeypatch):
     assert cam.cam.controls["ScalerCrop"] == (820, 616, 1640, 1232) and cam.crop == (0.25, 0.25, 0.5, 0.5)
     cam.set_exposure(800, 2.0)
     assert cam.cam.controls["ExposureTime"] == 800 and cam.cam.controls["AnalogueGain"] == 2.0
+
+
+def test_diff_cleanup_keeps_thin_scratches_inside_but_not_edge_lines():
+    """Line cleanup: a 1 px line inside the material survives, the same line at an edge and an isolated
+    speck are removed; "open3" (models taught in before) removes the thin line everywhere."""
+    from qc.methods import DiffMethod
+
+    m = DiffMethod(MethodConfig())
+    m.interior = np.zeros((60, 80), np.uint8)
+    m.interior[10:50, 10:70] = 1
+    b = np.zeros((60, 80), bool)
+    b[30, 20:40] = True  # thin scratch inside
+    b[5, 20:40] = True  # 1 px line along an edge (outside the interior)
+    b[20, 60] = True  # isolated noise pixel
+    out = m._clean(b)
+    assert out[30, 20:40].all()
+    assert not out[5].any() and not out[20, 60]
+    m.cfg.diff_cleanup = "open3"
+    assert not m._clean(b).any()

@@ -508,6 +508,8 @@ class QCModel:
         if "max_scale_change" not in meta["localization"]:
             loc.max_scale_change = 0.0  # taught in before scale compensation existed: keep its behaviour
         mcfg = _merge(MethodConfig(), meta["method_config"], strict=False)
+        if "diff_cleanup" not in meta["method_config"]:
+            mcfg.diff_cleanup = "open3"  # taught in before the line cleanup: keep its thresholds valid
         model = cls(meta["name"], loc, mcfg)
         model.created = meta["created"]
         model.canvas = (int(meta["canvas"][0]), int(meta["canvas"][1]))
