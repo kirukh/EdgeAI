@@ -1,0 +1,86 @@
+{
+ "none": {
+  "fp": 0,
+  "fn": 144,
+  "fn_geometry": 0,
+  "fn_surface_front": 24,
+  "n": 2160
+ },
+ "bright-20%": {
+  "fp": 0,
+  "fn": 140,
+  "fn_geometry": 0,
+  "fn_surface_front": 20,
+  "n": 2160
+ },
+ "bright-10%": {
+  "fp": 0,
+  "fn": 141,
+  "fn_geometry": 0,
+  "fn_surface_front": 21,
+  "n": 2160
+ },
+ "bright+10%": {
+  "fp": 0,
+  "fn": 152,
+  "fn_geometry": 0,
+  "fn_surface_front": 32,
+  "n": 2160
+ },
+ "bright+20%": {
+  "fp": 0,
+  "fn": 178,
+  "fn_geometry": 0,
+  "fn_surface_front": 58,
+  "n": 2160
+ },
+ "contrast-15%": {
+  "fp": 0,
+  "fn": 143,
+  "fn_geometry": 0,
+  "fn_surface_front": 23,
+  "n": 2160
+ },
+ "contrast+15%": {
+  "fp": 0,
+  "fn": 156,
+  "fn_geometry": 0,
+  "fn_surface_front": 36,
+  "n": 2160
+ },
+ "blur0.8": {
+  "fp": 0,
+  "fn": 158,
+  "fn_geometry": 0,
+  "fn_surface_front": 38,
+  "n": 2160
+ },
+ "noise4": {
+  "fp": 0,
+  "fn": 137,
+  "fn_geometry": 0,
+  "fn_surface_front": 17,
+  "n": 2160
+ },
+ "scale99%": {
+  "fp": 599,
+  "fn": 9,
+  "fn_geometry": 0,
+  "fn_surface_front": 9,
+  "n": 2160
+ },
+ "scale101%": {
+  "fp": 600,
+  "fn": 5,
+  "fn_geometry": 0,
+  "fn_surface_front": 5,
+  "n": 2160
+ },
+ "gradient\u00b115%": {
+  "fp": 0,
+  "fn": 144,
+  "fn_geometry": 0,
+  "fn_surface_front": 24,
+  "n": 2160
+ }
+}

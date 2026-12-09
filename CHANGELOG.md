@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.2.0 – image optimisation (2026-12-09)
+
+Systematic, experiment-by-experiment optimisation of the image pre-processing (plan:
+`docs/image_optimization_plan.md`, log: `docs/image_optimization_experiments.md`, report:
+`docs/image_optimization_final.md`). 18 experiments, 2 kept:
+
+- IMG-001: smoothing before the reference comparison 5 × 5 → 3 × 3 (`method.diff_blur` default 3).
+- IMG-008: new representation `sharp` (unsharp mask inside the material, edges untouched) as default
+  `method.diff_representation` for new models. Saved models keep their stored settings and inspect as before.
+- Final test (hold-out data, run once): FN 548 → 524, 24 images better, 0 worse, false alarms 0 → 0;
+  ≈ +0.5 ms per part.
+- New `tools/img_eval.py` (reproducible evaluation, robustness, detection limits, teach-in check, stage timing);
+  `qc evaluate` grid includes `diff[sharp]`. 2 new tests (74 in total).
+
 ## 2.1.2 – Raspberry Pi OS Trixie (2026-10-12)
 
 - `deploy/install.sh`: no fixed `numpy<2` any more. On Raspberry Pi OS Trixie (Debian 13, Python 3.13) `picamera2`

@@ -49,3 +49,27 @@ Experiments: [`image_optimization_experiments.md`](image_optimization_experiment
 * **Cause.** Overshoot of the sharpening at full-contrast edges (backlight edge = 0 → 1 step).
 * **Resolved by IMG-008** (sharpening only ≥ 3 px away from outline and holes): teach-in check back to the
   baseline (2 / 120), the screening test passes, 33 fewer FN.
+
+## FAIL-006 – Scale change of 1 % makes every good part NOK (pre-existing)
+
+* **Problem.** Robustness test (plan phase 16): inspection images scaled to 99 % or 101 % (e.g. camera distance or
+  part height changes by 1 %) → 599–600 of 600 good parts NOK, in the baseline and now. ±0.5 % is still fine.
+* **Cause.** The alignment compensates position and rotation, not scale. At the ends of a 300 px part the outline
+  moves by ≈ 1.5 px; the pixel-wise reference comparison (diff) jumps to a score of ≈ 17. Geometry is not affected.
+* **Status.** Not a pre-processing topic. Options (need a decision – alignment/detection logic): estimate the scale
+  in the ECC step (similarity instead of Euclidean motion) – but this would also normalise away a real "part too
+  large/small" deviation, which then must be checked by geometry; or rely on the drift monitor (area tolerance
+  3 %, currently too loose for this). **Reported, not changed.**
+
+## FAIL-007 – Brighter lighting (+20 %) hides bright scratches
+
+* **Problem.** +20 % brightness at inspection: front-light surface FN 42 (nominal 12); baseline 58 (24).
+* **Cause.** Bright scratches (part ≈ 180 + 60 grey levels) clip at 255 – information is lost in the camera.
+* **Status.** Exposure topic (plan phase 1/04, automatic camera setup targets level 225). Needs the camera.
+
+## FAIL-008 – Position offsets below the tolerance are partly reported
+
+* **Observation.** Detection limits (plan phase 17): hole offsets of 3–4 px are rated NOK in 67–98 % of the parts
+  although the minimum position tolerance is 6 px – the diff method sees the shifted hole edge. Baseline and final
+  alike (2 px 17 → 16 %, 3 px 69 → 67 %, 4 px 98 → 95 %).
+* **Status.** Whether a 4 px offset (≈ 1 mm) is a defect is a specification question; reported.

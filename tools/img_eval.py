@@ -20,6 +20,8 @@ Usage::
         (summary → --out, per-image records → data/experiments/<same name>, git-ignored)
     python tools/img_eval.py compare docs/experiments/results/baseline_dev.json docs/experiments/results/x.json
     python tools/img_eval.py timing [--n 60]
+    python tools/img_eval.py robust [--out x.json]   (phase 16: perturbed inspection images)
+    python tools/img_eval.py limits [--out x.json]   (phase 17: detection curves per defect strength)
     python tools/img_eval.py teachin [--n 20]   (false exclusions of good references in clean teach-ins)
 """
 
@@ -409,6 +411,121 @@ def cmd_teachin(args) -> None:
     print(f"{'total':14s} excluded {tot_x}/{len(res)}, suspects {tot_s}/{len(res)}")
 
 
+# ---------------------------------------------------------------- robustness (plan phase 16) and detection limits (17)
+PERTURB = {
+    "none": lambda f: f,
+    "bright-20%": lambda f: np.clip(f * 0.8, 0, 255),
+    "bright-10%": lambda f: np.clip(f * 0.9, 0, 255),
+    "bright+10%": lambda f: np.clip(f * 1.1, 0, 255),
+    "bright+20%": lambda f: np.clip(f * 1.2, 0, 255),
+    "contrast-15%": lambda f: np.clip((f - f.mean()) * 0.85 + f.mean(), 0, 255),
+    "contrast+15%": lambda f: np.clip((f - f.mean()) * 1.15 + f.mean(), 0, 255),
+    "blur0.8": lambda f: cv2.GaussianBlur(f, (0, 0), 0.8),
+    "noise4": lambda f: np.clip(f + np.random.default_rng(int(f.sum()) % 2**31).normal(0, 4, f.shape), 0, 255),
+    "scale99%": lambda f: _scale(f, 0.99),
+    "scale101%": lambda f: _scale(f, 1.01),
+    "gradient±15%": lambda f: np.clip(f * np.linspace(0.85, 1.15, f.shape[1])[None, :, None], 0, 255),
+}
+
+
+def _scale(f: np.ndarray, k: float) -> np.ndarray:
+    h, w = f.shape[:2]
+    m = cv2.getRotationMatrix2D((w / 2, h / 2), 0, k)
+    return cv2.warpAffine(f, m, (w, h), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+
+
+def _robust_job(job: tuple) -> list[tuple]:
+    cv2.setNumThreads(1)
+    scen, pt, light, any_angle, seed = job
+    train, test = make_sets(pt, light, any_angle, "nominal", seed)
+    model = QCModel.train(scen, train, LocalizationConfig(), MethodConfig())
+    out = []
+    for name, fn in PERTURB.items():
+        for frame, lbl in test:
+            img = fn(frame.astype(np.float32)).astype(np.uint8)
+            out.append((name, scen, lbl, model.inspect(img, visualize=False).status))
+    return out
+
+
+def cmd_robust(args) -> None:
+    """Teach-in at nominal conditions, inspection under perturbed images (dev seeds)."""
+    jobs = [(*s, seed) for s in SCENARIOS for seed in SEEDS["dev"]]
+    with ProcessPoolExecutor(max_workers=args.workers) as ex:
+        res = [r for rs in ex.map(_robust_job, jobs) for r in rs]
+    front = {s[0] for s in SCENARIOS if s[2] == "front"}
+    table = {}
+    print(f"{'perturbation':14s} {'FP':>5s} {'FN':>5s} {'FN geom.':>8s} {'FN surf.(front)':>15s}")
+    for name in PERTURB:
+        rr = [r for r in res if r[0] == name]
+        fp = sum(r[2] == "ok" and r[3] != "OK" for r in rr)
+        fn = sum(r[2] != "ok" and r[3] == "OK" for r in rr)
+        fng = sum(r[2] not in ("ok", "scratch", "stain") and r[3] == "OK" for r in rr)
+        fns = sum(r[2] in ("scratch", "stain") and r[1] in front and r[3] == "OK" for r in rr)
+        table[name] = {"fp": fp, "fn": fn, "fn_geometry": fng, "fn_surface_front": fns, "n": len(rr)}
+        print(f"{name:14s} {fp:5d} {fn:5d} {fng:8d} {fns:15d}")
+    if args.out:
+        Path(args.out).write_text(json.dumps(table, indent=1), encoding="utf-8")
+
+
+LIMIT_LEVELS = {
+    "scratch_contrast": [0.15, 0.25, 0.35, 0.5, 0.75, 1.0],  # × nominal scratch contrast (60/70 grey levels)
+    "position_px": [2, 3, 4, 5, 6, 8, 10],  # hole offset in px (tolerance minimum 6 px)
+    "diameter_pct": [2, 4, 6, 8, 10, 15],  # hole diameter change in % (tolerance minimum 10 %)
+}
+
+
+def _limit_part(kind: str, level: float, pt: str, rng: np.random.Generator) -> S.PartInstance:
+    if kind == "scratch_contrast":
+        part = S.make_part(pt, "scratch", rng)
+        part.scratches[0]["delta"] *= level
+        return part
+    part = S.make_part(pt, None, rng)
+    h = part.holes[int(rng.integers(len(part.holes)))]
+    if kind == "position_px":
+        a = rng.uniform(0, 2 * np.pi)
+        h["x"] += level * np.cos(a)
+        h["y"] += level * np.sin(a)
+    else:
+        f = 1 + (level / 100) * (1 if rng.random() < 0.5 else -1)
+        for k in ("r", "w", "h"):
+            if k in h:
+                h[k] *= f
+    return part
+
+
+def _limit_job(job: tuple) -> list[tuple]:
+    cv2.setNumThreads(1)
+    scen, pt, light, any_angle, seed = job
+    rng = np.random.default_rng(seed + 31337)
+    train = [
+        S.compose(S.make_part(pt, None, rng), S.random_pose(rng, any_angle=any_angle), light, rng=rng)
+        for _ in range(N_TRAIN)
+    ]
+    model = QCModel.train(scen, train, LocalizationConfig(), MethodConfig())
+    out = []
+    for kind, levels in LIMIT_LEVELS.items():
+        for lv in levels:
+            for _ in range(10):
+                img = S.compose(_limit_part(kind, lv, pt, rng), S.random_pose(rng, any_angle=any_angle), light, rng=rng)
+                out.append((kind, lv, model.inspect(img, visualize=False).status != "OK"))
+    return out
+
+
+def cmd_limits(args) -> None:
+    """Detection curves: share of parts rated NOK per defect strength (front-light scenarios, dev seeds)."""
+    jobs = [(*s, seed) for s in SCENARIOS if s[2] == "front" for seed in SEEDS["dev"]]
+    with ProcessPoolExecutor(max_workers=args.workers) as ex:
+        res = [r for rs in ex.map(_limit_job, jobs) for r in rs]
+    table = {}
+    for kind, levels in LIMIT_LEVELS.items():
+        table[kind] = {
+            str(lv): round(float(np.mean([r[2] for r in res if r[0] == kind and r[1] == lv])), 3) for lv in levels
+        }
+        print(f"{kind:17s} " + "  ".join(f"{lv}: {v:.0%}" for lv, v in table[kind].items()))
+    if args.out:
+        Path(args.out).write_text(json.dumps(table, indent=1), encoding="utf-8")
+
+
 def cmd_timing(args) -> None:
     """Sequential timing (single process, default OpenCV threads) per processing stage + peak memory.
 
@@ -475,6 +592,11 @@ def main() -> None:
     ti.add_argument("--n", type=int, default=20, help="teach-ins per scenario (seeds 2000…)")
     ti.add_argument("--workers", type=int, default=os.cpu_count() or 2)
     ti.set_defaults(func=cmd_teachin)
+    for name, fn in (("robust", cmd_robust), ("limits", cmd_limits)):
+        x = sub.add_parser(name)
+        x.add_argument("--out")
+        x.add_argument("--workers", type=int, default=os.cpu_count() or 2)
+        x.set_defaults(func=fn)
     t = sub.add_parser("timing")
     t.add_argument("--n", type=int, default=60)
     t.set_defaults(func=cmd_timing)

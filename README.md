@@ -180,6 +180,11 @@ detects all 8 defect types under front light with 0 % false alarms; each single 
 Photometric normalisation beats raw grayscale (98 % vs. 82 %). Backlight gives very clean hole contours but makes
 surface defects invisible.
 
+Since the image optimisation (see [`docs/image_optimization_final.md`](docs/image_optimization_final.md)) new models
+use `diff[sharp]` (normalised image, unsharp mask inside the material) with a 3 × 3 smoothing; models saved before
+keep their stored representation. `python tools/img_eval.py` is the reproducible evaluation used for it
+(development/final seeds, difficult conditions, robustness and detection limits).
+
 > **Important:** the synthetic defects are pronounced and self-modelled. The 100 % values only show that the
 > pipeline works, not how well it performs on real parts. Repeat the evaluation with real photos, including
 > borderline defects: small offsets, slightly wrong diameters, fine scratches.

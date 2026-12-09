@@ -353,3 +353,63 @@ not a pre-processing topic. From now on every candidate must keep 2 / 120 and 8 
 * **Decision: REJECT both** (no benefit in the final decision). Note for the fusion step (plan 33, detection
   logic – to be reported before any change): the grey-value PCA is the better-separating ML input.
 
+## ANA-001 – Alignment run-time profile (plan 27/39) — no change
+
+Sequential, part A, 40 parts (ms/part): ECC refinement + final rendering 3.58, rotation search 2.13, part detection
+1.69, grey levels 1.33, normalised rendering 0.59; alignment total ≈ 10 of ≈ 13 ms. No single dominant block, and
+the existing code is already optimised (half-resolution ECC, one matrix product for the 360° search). A further
+speed-up would trade alignment accuracy for time and must be measured on the Pi 3 → not done without hardware.
+
+## ANA-002 – Robustness tests (plan phase 16), baseline vs. final
+
+`tools/img_eval.py robust`: teach-in at nominal conditions, inspection images perturbed; dev seeds, 6 scenarios,
+2 160 images per perturbation. Results: `experiments/robustness/robust_{baseline,current}.json`.
+
+| perturbation | FP base → final | FN base → final | FN geometry types | FN surface, front light |
+|---|---|---|---|---|
+| none | 0 → 0 | 144 → 132 | 0 → 0 | 24 → 12 |
+| brightness −20 % | 0 → 0 | 140 → 133 | 0 → 0 | 20 → 13 |
+| brightness −10 % | 0 → 0 | 141 → 133 | 0 → 0 | 21 → 13 |
+| brightness +10 % | 0 → 0 | 152 → 138 | 0 → 0 | 32 → 18 |
+| brightness +20 % | 0 → 0 | 178 → 162 | 0 → 0 | 58 → 42 |
+| contrast −15 % | 0 → 0 | 143 → 132 | 0 → 0 | 23 → 12 |
+| contrast +15 % | 0 → 0 | 156 → 142 | 0 → 0 | 36 → 22 |
+| blur σ 0.8 | 0 → 0 | 158 → 133 | 0 → 0 | 38 → 13 |
+| noise σ 4 | 0 → 0 | 137 → 130 | 0 → 0 | 17 → 10 |
+| illumination gradient ±15 % | 0 → 0 | 144 → 139 | 0 → 0 | 24 → 19 |
+| **scale 99 %** | **599 → 600** | 9 → 5 | 0 → 0 | 9 → 5 |
+| **scale 101 %** | **600 → 600** | 5 → 3 | 0 → 0 | 5 → 3 |
+
+The final pipeline is equal or better under every perturbation. Scale changes of 1 % break both (FAIL-006,
+pre-existing, reported). Brightness +20 % costs surface detection in both (clipping, FAIL-007).
+
+## ANA-003 – Detection limits (plan phase 17), baseline vs. final
+
+`tools/img_eval.py limits`: front-light scenarios A, B, C, D × dev seeds × 10 parts per level (120 per level).
+Results: `experiments/robustness/limits_{baseline,current}.json`.
+
+| scratch contrast (× nominal 60/70 grey levels) | 0.15 | 0.25 | 0.35 | 0.5 | 0.75 | 1.0 |
+|---|---|---|---|---|---|---|
+| baseline | 0 % | 0 % | 0 % | 0 % | 8 % | 92 % |
+| final | 0 % | 0 % | 0 % | 0 % | **19 %** | **95 %** |
+
+| hole offset (px; min. tolerance 6 px) | 2 | 3 | 4 | 5 | 6 | 8 | 10 |
+|---|---|---|---|---|---|---|---|
+| baseline | 17 % | 69 % | 98 % | 100 % | 100 % | 100 % | 100 % |
+| final | 16 % | 67 % | 95 % | 100 % | 100 % | 100 % | 100 % |
+
+| diameter change (%; min. tolerance 10 %) | 2 | 4 | 6 | 8 | 10 | 15 |
+|---|---|---|---|---|---|---|
+| baseline | 0 % | 4 % | 15 % | 40 % | 83 % | 100 % |
+| final | 0 % | 4 % | 15 % | 39 % | 83 % | 100 % |
+
+Scratches: the reliable limit moves from ≈ 1.0 towards 0.75 × nominal contrast; below half contrast nothing is
+found by either version (FAIL-001, cause 2 – the opening). Geometry limits are unchanged within the sampling noise
+(±1 part of 120); offsets below the 6 px tolerance are partly reported by the diff method in both (FAIL-008).
+
+## FINAL – Final test on the hold-out seeds (run once)
+
+Seeds 1001–1002 (7 200 test images, never used before), baseline code `3aebe50` vs. final state (IMG-001 + IMG-008).
+Report: [`evaluation_runs/FINAL_holdout.md`](evaluation_runs/FINAL_holdout.md). FN 548 → 524 (−24), 24 images
+improved / **0 worsened**, FP 0 → 0, recall 88.58 % → 89.08 %, precision 100 % → 100 %. Front-light scratch FN
+139 → 115 (−17 %). The dev result (−55 FN, 58 : 3 image flips baseline → final) is confirmed on unseen data.
