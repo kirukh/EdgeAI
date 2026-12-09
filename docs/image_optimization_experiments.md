@@ -27,6 +27,8 @@ Harness: `tools/img_eval.py` (summaries in `experiments/results/`, per-image rec
 | IMG-012b | 12 Unsharp (vary) | sharpening amount 1.0 → 1.5 | REJECT | 784 → 774 | 0 → 0 |
 | IMG-013 | 13 Laplacian | Laplacian instead of unsharp detail (interior) | REJECT | 784 → 811 | 0 → 0 |
 | IMG-014 | 15 Scharr | Scharr instead of Sobel in the PCA edge image | REJECT | 784 → 784 | 0 → 0 |
+| IMG-015 | 31 PCA representation | `pca_representation` edges → norm | REJECT | 784 → 785 | 0 → 0 |
+| IMG-016 | 31 PCA representation | `pca_representation` edges → sharp | REJECT | 784 → 786 | 0 → 0 |
 
 Numbering note: experiment IDs are in the order the experiments were run; the plan step (section 69) is given
 alongside. Phase 1 (camera) and phase 19 (Raspberry Pi) need the hardware – see the end of this file.
@@ -336,4 +338,18 @@ not a pre-processing topic. From now on every candidate must keep 2 / 120 and 8 
   picture.
 * **Decision: REJECT** (no benefit → no change). Sobel stays. Canny (plan 16) is not used by the production
   pipeline except for the blind-hole rim check (geometry, 100 % detection) – no target there.
+
+## IMG-015 / IMG-016 – Grey-value representations for the PCA (plan 31) — **REJECT**
+
+* **Hypothesis.** A grey-value PCA (`norm`, or `sharp` from IMG-008) complements the diff better for stains and
+  scratches than the edge image.
+* **Change.** `MethodConfig.pca_representation` default `edges` → `norm` (IMG-015) / → `sharp` (IMG-016), one per
+  run. Baseline = IMG-008. Reports [`IMG-015`](evaluation_runs/IMG-015.md), [`IMG-016`](evaluation_runs/IMG-016.md).
+* **Result.** norm: FN 784 → 785, flips 3 / 4 (scratch +4, stain −3). sharp: FN 784 → 786, flips 2 / 4. FP 0 → 0
+  in both; geometry types unchanged. **PCA alone separates better**: AUROC 0.9469 → 0.9565 / 0.9566, and fewer
+  teach-in suspects (8 → 5 / 4 of 120; exclusions unchanged 2).
+* **Analysis.** The better PCA separation does not reach the decision: the PCA needs ≥ 1.5 alone or diff ≥ 1 at the
+  same time (fusion rule), and the cases it gains are those the diff already finds.
+* **Decision: REJECT both** (no benefit in the final decision). Note for the fusion step (plan 33, detection
+  logic – to be reported before any change): the grey-value PCA is the better-separating ML input.
 
