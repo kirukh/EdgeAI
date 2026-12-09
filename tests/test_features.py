@@ -22,6 +22,36 @@ from qc.methods import MethodResult, find_holes
 from qc.model import InspectionResult, QCModel, decide
 
 
+# ------------------------------------------------------------------ image representations (IMG-008)
+def _aligned(norm, part_mask):
+    from qc.alignment import AlignedPart
+
+    z = np.zeros(norm.shape, np.uint8)
+    return AlignedPart(z, z, z, norm, z, part_mask, np.eye(3), ((0, 0), (0, 0), 0), "bright", 1.0, 0.0)
+
+
+def test_sharp_representation_raises_scratches_inside_the_material():
+    from qc import representations as reps
+
+    norm = np.zeros((80, 80), np.float32)
+    norm[10:70, 10:70] = 1.0  # material
+    norm[35:55, 35:55] = 0.0  # through hole (20 px)
+    norm[20:22, 15:65] = 1.4  # bright 2 px scratch
+    mask = ((norm > 0.5) * 255).astype(np.uint8)
+    plain, sharp = reps.compute(_aligned(norm, mask), "norm"), reps.compute(_aligned(norm, mask), "sharp")
+    assert abs(float(sharp[60, 60]) - 1.0) < 1e-5  # flat material unchanged
+    assert sharp[21, 40] - 1.0 > 1.2 * (plain[21, 40] - 1.0)  # scratch raised
+    np.testing.assert_array_equal(sharp[33:57, 33:57], plain[33:57, 33:57])  # hole edges untouched (no overshoot)
+
+
+def test_models_keep_their_stored_representation(tmp_path):
+    """A new default representation must not change models that were saved before."""
+    rng = np.random.default_rng(3)
+    cfg = MethodConfig(diff_representation="norm")
+    model = QCModel.train("old", shots("A", "front", 6, rng), LocalizationConfig(), cfg)
+    assert QCModel.load(model.save(tmp_path)).methods["diff"].cfg.diff_representation == "norm"
+
+
 # ------------------------------------------------------------------ decision
 def test_fusion_rule():
     cfg = MethodConfig(decision="fusion", pca_standalone=1.5)

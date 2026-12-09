@@ -25,6 +25,22 @@ def _norm(a: AlignedPart) -> np.ndarray:
     return np.clip(a.norm, 0.0, 1.5)
 
 
+_K_FILL = np.ones((5, 5), np.uint8)
+_K_EDGE = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))
+
+
+def _sharp(a: AlignedPart) -> np.ndarray:
+    # Normalised image, unsharp-masked (amount 1, σ = 1 px) inside the material only: raises thin surface
+    # defects such as scratches. Within 3 px (3σ) of the outline and the holes the image stays unchanged –
+    # there the overshoot would turn the normal edge-position scatter of good parts into deviations.
+    # The closing puts thin dark scratches back into the material, so they are sharpened, not treated as edges.
+    n = np.clip(a.norm, 0.0, 1.5)
+    material = cv2.morphologyEx(a.part_mask, cv2.MORPH_CLOSE, _K_FILL)
+    interior = cv2.erode(material, _K_EDGE) > 0
+    detail = n - cv2.GaussianBlur(n, (0, 0), 1.0)
+    return np.where(interior, n + detail, n).astype(np.float32)
+
+
 def _clahe(a: AlignedPart) -> np.ndarray:
     clahe = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8))
     return clahe.apply(a.gray).astype(np.float32) / 255.0
@@ -76,6 +92,7 @@ def _hsv_v(a: AlignedPart) -> np.ndarray:
 REPRESENTATIONS: dict[str, tuple[str, Callable[[AlignedPart], np.ndarray]]] = {
     "gray": ("Grayscale", _gray),
     "norm": ("Grayscale, photometrically normalised", _norm),
+    "sharp": ("Grayscale, normalised + unsharp mask inside the material", _sharp),
     "clahe": ("Contrast enhancement (CLAHE)", _clahe),
     "edges": ("Edges (Sobel magnitude)", _edges),
     "canny": ("Edges (Canny)", _canny),

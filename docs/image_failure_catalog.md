@@ -17,7 +17,7 @@ Experiments: [`image_optimization_experiments.md`](image_optimization_experiment
 * **Tried.** IMG-001 smoothing 5 → 3: KEEP (−22 FN). IMG-002 bicubic warp: REJECT (−7, +11 % time). IMG-004 no
   smoothing: REJECT (mixed; regions too thin for the opening). IMG-003/005 PCA resolution / edge pre-blur: REJECT.
   IMG-006 CLAHE: REJECT (+237 FN). IMG-007 unsharp mask: −36 FN but a teach-in side effect (FAIL-005) →
-  INVESTIGATE; IMG-008 interior-only sharpening follows.
+  INVESTIGATE; IMG-008 interior-only sharpening: KEEP (−33 FN). Front-light scratch FN 228 → 174.
 * **Open.** Cause 2 is detection logic (post-processing of the binary deviation map), plan step 17 "Morphological
   Opening" – candidate for a later, separately reported experiment.
 
@@ -47,4 +47,5 @@ Experiments: [`image_optimization_experiments.md`](image_optimization_experiment
   (±0.5 px) produces deviations at hole edges; a good reference was excluded
   (`test_clean_teach_in_excludes_nothing[B-back]` fails; 1 / 120 additional exclusions in the teach-in check).
 * **Cause.** Overshoot of the sharpening at full-contrast edges (backlight edge = 0 → 1 step).
-* **Next.** IMG-008: sharpen only the material interior (≥ 3 px = 3σ away from outline and holes).
+* **Resolved by IMG-008** (sharpening only ≥ 3 px away from outline and holes): teach-in check back to the
+  baseline (2 / 120), the screening test passes, 33 fewer FN.

@@ -19,6 +19,7 @@ Harness: `tools/img_eval.py` (summaries in `experiments/results/`, per-image rec
 | IMG-006 | 10 CLAHE | diff on CLAHE image | REJECT | 817 → 1054 | 0 → 0 |
 | IMG-007 | 12 Unsharp | unsharp mask (whole image) | INVESTIGATE | 817 → 781 | 0 → 0 |
 | INF-002 | 26/18 | clean teach-in check | – | – | – |
+| IMG-008 | 12 Unsharp | unsharp mask inside the material only, new representation `sharp` | **KEEP** | 817 → 784 | 0 → 0 |
 
 Numbering note: experiment IDs are in the order the experiments were run; the plan step (section 69) is given
 alongside. Phase 1 (camera) and phase 19 (Raspberry Pi) need the hardware – see the end of this file.
@@ -214,4 +215,41 @@ a pre-processing change can affect the reference screening although the inspecti
 The two pre-existing exclusions are the same seed (2014) for part B in front and backlight (image comparison
 63 px); the suspects are all PCA-only reports (not excluded by design). Pre-existing, not caused by IMG-001;
 not a pre-processing topic. From now on every candidate must keep 2 / 120 and 8 / 120 or better.
+
+## IMG-008 – Unsharp masking inside the material only (new representation `sharp`) — **KEEP**
+
+* **Hypothesis.** IMG-007's gain comes from scratches on the material surface; its side effect comes from the
+  overshoot at outline/hole edges. Sharpening only the material interior (≥ 3 px = 3σ from any edge) keeps the gain
+  without the edge effect.
+* **Change.** New representation `sharp` in `qc/representations.py`: `n + (n − Gauss_σ=1(n))` inside
+  `erode_7×7(close_5×5(part_mask))`, the plain normalised image elsewhere. The 5 × 5 closing puts thin dark
+  scratches back into the material (they are sharpened, not treated as edges); real holes (≥ 20 px) stay open.
+  `MethodConfig.diff_representation` default `norm` → `sharp` (also `config.example.json`). Technically inseparable
+  parts of the one change: interior mask + sharpening. `qc evaluate` grid gets `diff[sharp]` and the production
+  combination with `sharp`.
+* **Compatibility.** Models saved before keep `diff_representation = "norm"` (stored in their meta.json) → their
+  inspection is unchanged. Regression test `test_models_keep_their_stored_representation`.
+* **Parameters.** amount 1.0, σ = 1.0 px (standard values, not tuned), edge distance 3 px (= 3σ), closing 5 × 5.
+* **Data.** Dev seeds, baseline = IMG-001. `experiments/results/img008_dev.json`, report
+  [`evaluation_runs/IMG-008.md`](evaluation_runs/IMG-008.md).
+
+| condition | FP | FN | Recall |
+|---|---|---|---|
+| nominal | 0→0 | 137→132 | 0.9049→0.9083 |
+| noise | 0→0 | 140→136 | 0.9028→0.9056 |
+| blur | 0→0 | 155→136 | 0.8924→0.9056 |
+| drift | 0→0 | 138→133 | 0.9042→0.9076 |
+| subtle | 0→0 | 247→247 | 0.8285→0.8285 |
+| **total** | **0→0** | **817→784 (−33)** | 0.8865→0.8911 |
+
+* **Defect types.** Scratch FN 506 → 474 (front light 206 → 174, −16 %), median scratch score 0.649 → 0.800;
+  stain 311 → 310; all geometry types 0 FN with unchanged margins (unlike IMG-007: diameter median 19.9 → 19.9).
+* **Flips.** 34 improved / 1 worsened (D, noise, seed 2: scratch 1.10 → 0.87 – same image as in IMG-007).
+* **False positives.** 0 → 0; diff score of all 3 600 good parts stays 0. Precision 1.0.
+* **Teach-in check.** Excluded 2 / 120, suspects 8 / 120 – identical to the baseline (IMG-007: 3 / 120).
+* **Run time.** Interleaved, 3 × each: diff stage 1.04–1.09 → 1.43–1.69 ms; total 11.7–12.2 → 11.5–13.2 ms/part
+  (≈ +0.5 ms, ≈ +5 %; on the Pi 3 roughly +3–5 ms).
+* **Tests.** 74 passed (2 new: scratch raised / edges untouched, stored representation kept). ruff clean.
+* **Decision: KEEP.** Clear FN reduction (−33, sign test 34 : 1), no FP, no defect type worse, teach-in unchanged,
+  small run-time cost.
 

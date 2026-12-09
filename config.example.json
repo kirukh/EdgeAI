@@ -46,7 +46,7 @@
       "diff",
       "pca"
     ],
-    "diff_representation": "norm",
+    "diff_representation": "sharp",
     "pca_representation": "edges",
     "hole_min_area_px": 40,
     "pos_tol_px": 6.0,

@@ -38,17 +38,18 @@ class EvalRow:
 
 def default_grid(base: MethodConfig) -> list[tuple[str, MethodConfig]]:
     grid = [("geometry", replace(base, methods=["geometry"]))]
-    for r in ["norm", "gray", "clahe", "edges", "canny", "binary", "lab_ab", "hsv_s"]:
+    for r in ["norm", "sharp", "gray", "clahe", "edges", "canny", "binary", "lab_ab", "hsv_s"]:
         grid.append((f"diff[{r}]", replace(base, methods=["diff"], diff_representation=r)))
     for r in ["norm", "edges", "canny", "binary"]:
         grid.append((f"pca[{r}]", replace(base, methods=["pca"], pca_representation=r)))
     grid.append(("geometry + diff[norm]", replace(base, methods=["geometry", "diff"], diff_representation="norm")))
-    grid.append(
-        (
-            "geometry + diff[norm] + pca[edges]",
-            replace(base, methods=["geometry", "diff", "pca"], diff_representation="norm", pca_representation="edges"),
+    for r in ["norm", "sharp"]:
+        grid.append(
+            (
+                f"geometry + diff[{r}] + pca[edges]",
+                replace(base, methods=["geometry", "diff", "pca"], diff_representation=r, pca_representation="edges"),
+            )
         )
-    )
     return grid
 
 

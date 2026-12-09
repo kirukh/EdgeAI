@@ -86,7 +86,7 @@ class MethodConfig:
     # Enabled inspection methods (combined with OR → one method NOK = part NOK)
     methods: list[str] = field(default_factory=lambda: ["geometry", "diff", "pca"])
     # Image representation per method (see qc/representations.py)
-    diff_representation: str = "norm"
+    diff_representation: str = "sharp"
     pca_representation: str = "edges"
 
     # --- Geometry: holes + outline ---
