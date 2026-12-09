@@ -178,3 +178,18 @@ Per-method AUROC: diff 0.9486, pca 0.9469, geometry 0.8956 (geometry is not mean
   Not kept; reverted completely. Follow-up IMG-008: sharpen only the material interior, away from edges (the edge
   area is the geometry method's job; the target defects are surface defects).
 
+## INF-002 – Teach-in check added to the harness
+
+`python tools/img_eval.py teachin` – 20 clean teach-ins (good parts only, seeds 2000–2019) per scenario, 120 in
+total; counts teach-ins in which a *good* reference is excluded or reported as suspect. Reason: IMG-007 showed that
+a pre-processing change can affect the reference screening although the inspection metrics look fine.
+
+| state | teach-ins with a good reference excluded | with suspects |
+|---|---|---|
+| original (`diff_blur` 5) | 2 / 120 | 8 / 120 |
+| IMG-001 (`diff_blur` 3, current) | 2 / 120 (identical) | 8 / 120 (identical) |
+
+The two pre-existing exclusions are the same seed (2014) for part B in front and backlight (image comparison
+63 px); the suspects are all PCA-only reports (not excluded by design). Pre-existing, not caused by IMG-001;
+not a pre-processing topic. From now on every candidate must keep 2 / 120 and 8 / 120 or better.
+

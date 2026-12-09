@@ -20,6 +20,7 @@ Usage::
         (summary → --out, per-image records → data/experiments/<same name>, git-ignored)
     python tools/img_eval.py compare docs/experiments/results/baseline_dev.json docs/experiments/results/x.json
     python tools/img_eval.py timing [--n 60]
+    python tools/img_eval.py teachin [--n 20]   (false exclusions of good references in clean teach-ins)
 """
 
 from __future__ import annotations
@@ -313,6 +314,32 @@ def cmd_compare(args) -> None:
             print(f"  better {i:34s} {x['label']:9s} {x['status']}→{y['status']}  fused {x['fused']}→{y['fused']}")
 
 
+def _teach_job(job: tuple) -> tuple[str, int, int]:
+    cv2.setNumThreads(1)
+    scen, pt, light, any_angle, seed = job
+    rng = np.random.default_rng(seed)
+    train = [
+        S.compose(S.make_part(pt, None, rng), S.random_pose(rng, any_angle=any_angle), light, rng=rng)
+        for _ in range(N_TRAIN)
+    ]
+    model = QCModel.train(scen, train, LocalizationConfig(), MethodConfig())
+    return scen, len(model.report["references_excluded"]), len(model.report["references_suspect"])
+
+
+def cmd_teachin(args) -> None:
+    """Clean teach-ins only (good parts): how often is a GOOD reference excluded or reported as suspect?"""
+    jobs = [(*s, seed) for s in SCENARIOS for seed in range(2000, 2000 + args.n)]
+    with ProcessPoolExecutor(max_workers=args.workers) as ex:
+        res = list(ex.map(_teach_job, jobs))
+    tot_x = tot_s = 0
+    for scen, *_ in SCENARIOS:
+        rr = [r for r in res if r[0] == scen]
+        x, s = sum(r[1] > 0 for r in rr), sum(r[2] > 0 for r in rr)
+        tot_x, tot_s = tot_x + x, tot_s + s
+        print(f"{scen:14s} teach-ins with a good reference excluded {x}/{len(rr)}, with suspects {s}/{len(rr)}")
+    print(f"{'total':14s} excluded {tot_x}/{len(res)}, suspects {tot_s}/{len(res)}")
+
+
 def cmd_timing(args) -> None:
     """Sequential timing (single process, default OpenCV threads) of training and inspection."""
     os.environ.pop("OMP_NUM_THREADS", None)
@@ -349,6 +376,10 @@ def main() -> None:
     c.add_argument("new")
     c.add_argument("--detail", action="store_true")
     c.set_defaults(func=cmd_compare)
+    ti = sub.add_parser("teachin")
+    ti.add_argument("--n", type=int, default=20, help="teach-ins per scenario (seeds 2000…)")
+    ti.add_argument("--workers", type=int, default=os.cpu_count() or 2)
+    ti.set_defaults(func=cmd_teachin)
     t = sub.add_parser("timing")
     t.add_argument("--n", type=int, default=60)
     t.set_defaults(func=cmd_timing)
