@@ -23,6 +23,8 @@ Harness: `tools/img_eval.py` (summaries in `experiments/results/`, per-image rec
 | IMG-009 | 08 Median | 3 × 3 median instead of 3 × 3 Gaussian before the comparison | REJECT | 784 → 805 | 0 → 0 |
 | IMG-010 | 09 Bilateral | bilateral filter instead of 3 × 3 Gaussian before the comparison | REJECT | 784 → 802 | 0 → 0 |
 | IMG-011 | 11 Histogram equalisation | diff on the globally equalised grey image | REJECT | 784 → 1591 | 0 → 14 |
+| IMG-012a | 12 Unsharp (vary) | sharpening amount 1.0 → 0.5 | REJECT | 784 → 803 | 0 → 0 |
+| IMG-012b | 12 Unsharp (vary) | sharpening amount 1.0 → 1.5 | REJECT | 784 → 774 | 0 → 0 |
 
 Numbering note: experiment IDs are in the order the experiments were run; the plan step (section 69) is given
 alongside. Phase 1 (camera) and phase 19 (Raspberry Pi) need the hardware – see the end of this file.
@@ -292,4 +294,21 @@ not a pre-processing topic. From now on every candidate must keep 2 / 120 and 8 
 * **Analysis.** The mapping depends on the whole image content (belt, part, defect): every part gets a different
   grey-value curve, which is far larger than the defects; the photometric normalisation is lost.
 * **Decision: REJECT.** Clear regression in FN, FP and teach-in. Reverted.
+
+## IMG-012a/b – Sharpening amount 0.5 and 1.5 (plan 12, controlled variation) — **REJECT** (amount 1.0 stays)
+
+* **Hypothesis.** The amount of IMG-008 (1.0, a standard value) is not necessarily the best trade-off; vary it
+  as the plan asks (one value per run, dev seeds = validation; final seeds untouched).
+* **Change.** `_sharp`: `n + k · detail` with k = 0.5 (a) / 1.5 (b). Baseline = IMG-008.
+  Reports [`IMG-012a`](evaluation_runs/IMG-012a.md), [`IMG-012b`](evaluation_runs/IMG-012b.md).
+* **Result a (0.5).** FN 784 → 803 (+19), flips 0 / 19, scratch 474 → 492. FP 0, teach-in 2 / 8 unchanged.
+* **Result b (1.5).** FN 784 → 774 (−10), flips 14 / 4; by condition nominal −1, noise 0, **blur −8**, drift −1,
+  subtle 0; scratch 474 → 464. FP 0, teach-in 2 / 8 unchanged, geometry margins unchanged.
+* **Margin check.** 99th percentile of the maximum z-score of good parts (part interior + edges) is 8–9.5 for
+  k = 0, 1.0 and 1.5 alike – it comes from the (unsharpened) edges and is removed by the area/opening rule. The
+  synthetic texture is mild; real surfaces (machining marks, reflections) would be amplified by a stronger
+  sharpening, which this data cannot show.
+* **Decision: REJECT both.** 0.5 is clearly worse. 1.5 gains 10 FN, almost all in the defocus condition, sign test
+  only p ≈ 0.03, at a higher noise risk on real surfaces → no clear benefit. Amount stays 1.0. Re-evaluate with real
+  images (recommendation).
 
