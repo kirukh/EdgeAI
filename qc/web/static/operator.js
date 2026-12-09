@@ -81,7 +81,7 @@ const STEP_LABEL = { starting: "starting", "white balance": "white balance", exp
 // defects in plain words for the supervisor (grouped, no scores/thresholds)
 const PLAIN = { MISSING_HOLE: "Hole missing", BLIND_HOLE: "Hole not drilled through", HOLE_POSITION: "Hole in the wrong place",
   HOLE_SHAPE: "Hole has the wrong shape", EXTRA_HOLE: "Extra hole or cut-out", OUTLINE: "Outline / edge damaged",
-  SURFACE: "Surface defect (scratch, dent, stain)", ANOMALY: "Surface defect (scratch, dent, stain)" };
+  PART_SIZE: "Part too big / too small (or camera moved)", SURFACE: "Surface defect (scratch, dent, stain)", ANOMALY: "Surface defect (scratch, dent, stain)" };
 function plainDefects(defects) {
   const n = new Map();
   for (const d of defects) {

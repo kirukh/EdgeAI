@@ -46,6 +46,7 @@ DEFECT_LABELS = {
     "HOLE_SHAPE": "Wrong cut-out shape",
     "EXTRA_HOLE": "Extra hole/cut-out",
     "OUTLINE": "Outline deviation",
+    "PART_SIZE": "Part size deviation",
     "SURFACE": "Deviation from reference image",
     "ANOMALY": "ML anomaly",
 }
@@ -359,6 +360,7 @@ class GeometryMethod(Method):
         self._learn_nominal([{i: v for i, v in ph.items() if i not in acc} for ph in per_hole], masks, shape)
         self._learn_accepted(per_hole, acc)
         self.ref_filled = (np.mean([samples[i].filled_mask > 0 for i in normal], axis=0) > 0.5).astype(np.uint8)
+        self._learn_size([s.size_ratio for s in samples], normal, acc)
         self.outline_tolerated = None
         tolerated = [self._outline_diff(samples[i]) for i in sorted(acc)]
         if tolerated:  # outline deviations of accepted parts are tolerated at that place
@@ -370,6 +372,7 @@ class GeometryMethod(Method):
         normal_base = [base[i] for i in normal]
         self.outline_min_area = float(max(self.cfg.outline_min_area_px, 1.5 * max(normal_base, default=0)))
         self._screen(per_hole, inconsistent, base)
+        self._screen_size([s.size_ratio for s in samples])
 
         n_e = len(ref)
         self.report = {
@@ -381,6 +384,7 @@ class GeometryMethod(Method):
             # was inconsistent or the good parts themselves vary a lot.
             "high_scatter_holes": [i for i in range(n_e) if self.pos_std[i] > max(2.0, 0.1 * self.exp_d[i])],
             "outline_min_area_px": round(self.outline_min_area, 1),
+            "size_std_pct": round(100 * self.size_std, 3),
             "n_samples": len(samples),
         }
 
@@ -424,6 +428,44 @@ class GeometryMethod(Method):
                     self._flag(i, f"hole {e + 1} diameter {d:.1f} px instead of {md:.1f} px on the other references")
         for i in robust_outliers(outline_areas, c.outline_min_area_px, c.screen_k):
             self._flag(i, f"outline deviates ({outline_areas[i]:.0f} px)")
+
+    def _learn_size(self, ratios: list[float], normal: list[int], accepted: set[int]) -> None:
+        """Size of the parts relative to the alignment reference (measured by the fine alignment).
+        Nominal = mean of the normal references; an accepted size deviation widens the tolerance."""
+        r = np.asarray(ratios, np.float64)
+        self.size_ref = float(r[normal].mean())
+        self.size_std = float(r[normal].std(ddof=1)) if len(normal) > 1 else 0.0
+        self.size_accept = max(
+            [abs(r[i] / self.size_ref - 1) + self.cfg.tol_sigma * self.size_std for i in accepted], default=0.0
+        )
+
+    def _screen_size(self, ratios: list[float]) -> None:
+        """Leave-one-out: is a reference clearly larger/smaller than the other references?"""
+        r = np.asarray(ratios, np.float64)
+        if len(r) < 3:
+            return
+        for i in range(len(r)):
+            others = np.delete(r, i)
+            tol = max(self.cfg.size_tol_ratio, self.cfg.tol_sigma * float(others.std(ddof=1)))
+            dev = r[i] / float(others.mean()) - 1
+            if abs(dev) > tol:
+                self._flag(i, f"part size {dev * 100:+.1f} % compared with the other references")
+
+    def _size_tol(self) -> float:
+        return max(self.cfg.size_tol_ratio, self.cfg.tol_sigma * self.size_std, self.size_accept)
+
+    def _check_size(self, s: AlignedPart, sens: float) -> tuple[list[Defect], float]:
+        """Whole part larger/smaller than the references (the alignment compensates the scale for the
+        pixel-wise comparison, so it is checked here). Also reacts to a changed camera distance."""
+        dev = s.size_ratio / self.size_ref - 1
+        tol = self._size_tol() / sens
+        if abs(dev) <= tol:
+            return [], abs(dev) / tol
+        filled = s.filled_mask > 0
+        bbox = _bbox_from_mask(filled) if filled.any() else (0, 0, filled.shape[1], filled.shape[0])
+        word = "larger" if dev > 0 else "smaller"
+        text = f"part {dev * 100:+.1f} % {word} than the references (tolerance ±{tol * 100:.1f} %)"
+        return [Defect("PART_SIZE", self.name, bbox, text, abs(dev) / tol)], abs(dev) / tol
 
     def _learn_accepted(self, per_hole: list[dict[int, HoleMeasurement]], accepted: set[int]) -> None:
         """Deviations the operator accepted become the minimum tolerance of that hole: the
@@ -476,10 +518,11 @@ class GeometryMethod(Method):
         relocated, un_e, un_d = self._check_relocated(holes, un_e, un_d, sens, mm_per_px)
         defects += relocated + self._check_missing(s, un_e) + self._check_extra(holes, un_d, mm_per_px)
         outline_defects, outline_worst = self._check_outline(s, sens, mm_per_px)
-        defects += outline_defects
+        size_defects, size_worst = self._check_size(s, sens)
+        defects += outline_defects + size_defects
         # missing/extra/relocated holes are always NOK, independent of the sensitivity
         presence = 2.0 if relocated or un_e or un_d else 0.0
-        score = max(worst, outline_worst, presence)
+        score = max(worst, outline_worst, size_worst, presence)
         return MethodResult(self.name, bool(score < 1.0 and not defects), float(score), defects)
 
     def _check_matched(self, holes, pairs, sens, mm_per_px) -> tuple[list[Defect], float]:
@@ -573,7 +616,13 @@ class GeometryMethod(Method):
         return defects, _max_component_area(outline) / min_area
 
     def state(self):
-        meta = {"outline_min_area": self.outline_min_area, "report": self.report}
+        meta = {
+            "outline_min_area": self.outline_min_area,
+            "size_ref": self.size_ref,
+            "size_std": self.size_std,
+            "size_accept": self.size_accept,
+            "report": self.report,
+        }
         arrays = {
             "exp_xy": self.exp_xy,
             "pos_std": self.pos_std,
@@ -592,6 +641,10 @@ class GeometryMethod(Method):
 
     def load_state(self, meta, arrays):
         self.outline_min_area = meta["outline_min_area"]
+        # models saved before the size check: no scale compensation → size_ratio is always 1
+        self.size_ref = float(meta.get("size_ref", 1.0))
+        self.size_std = float(meta.get("size_std", 0.0))
+        self.size_accept = float(meta.get("size_accept", 0.0))
         self.report = meta.get("report", {})
         for k in ("exp_xy", "pos_std", "exp_d", "d_std", "exp_aspect", "hole_masks", "ref_filled"):
             setattr(self, k, arrays[k])

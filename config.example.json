@@ -32,6 +32,7 @@
     "ecc_datum": "auto",
     "rotation_search": "full",
     "allow_mirror": false,
+    "max_scale_change": 0.04,
     "work_width": 640
   },
   "trigger": {
@@ -55,6 +56,7 @@
     "rim_edge_threshold": 0.25,
     "shape_tol_ratio": 0.25,
     "outline_min_area_px": 80,
+    "size_tol_ratio": 0.02,
     "pos_tol_mm": null,
     "dia_tol_mm": null,
     "screen_references": true,
@@ -90,7 +92,7 @@
     "window": 20,
     "contrast_tol": 0.15,
     "background_tol": 20.0,
-    "area_tol": 0.03,
+    "area_tol": 0.02,
     "sharpness_tol": 0.25
   },
   "learning": {

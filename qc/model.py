@@ -140,7 +140,9 @@ def measure(a: AlignedPart) -> dict[str, float]:
     return {
         "contrast": float(abs(a.part_level - a.bg_level)),  # grey levels between part and belt
         "background": float(a.bg_level),
-        "area": float(np.count_nonzero(a.filled_mask)),  # changes with camera distance/zoom
+        # changes with camera distance/zoom; the aligned image is rendered at the reference size,
+        # so the compensated scale is put back (area in the working image)
+        "area": float(np.count_nonzero(a.filled_mask)) * a.scale_applied**2,
         "sharpness": float(np.percentile(g[band], 90)) if band.any() else 0.0,  # focus/motion blur
     }
 
@@ -503,6 +505,8 @@ class QCModel:
             raise FileNotFoundError(f"No model in {path}")
         meta = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
         loc = _merge(LocalizationConfig(), meta["localization"], strict=False)
+        if "max_scale_change" not in meta["localization"]:
+            loc.max_scale_change = 0.0  # taught in before scale compensation existed: keep its behaviour
         mcfg = _merge(MethodConfig(), meta["method_config"], strict=False)
         model = cls(meta["name"], loc, mcfg)
         model.created = meta["created"]

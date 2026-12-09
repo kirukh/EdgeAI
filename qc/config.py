@@ -68,6 +68,11 @@ class LocalizationConfig:
     # Accept parts lying upside down (mirror image)? Sensible for flat parts with
     # through holes; keep False if the mirrored part counts as a different part.
     allow_mirror: bool = False
+    # Scale compensation in the fine alignment: the part may appear up to this much larger or
+    # smaller than in the teach-in (camera distance, part height, thermal drift of the mount) and
+    # is still compared pixel by pixel. The measured size is checked by geometry against
+    # method.size_tol_ratio, so a really over-/undersized part is still NOK. 0 = off (older models).
+    max_scale_change: float = 0.04
     work_width: int = 640  # internal working resolution (width)
 
 
@@ -97,6 +102,10 @@ class MethodConfig:
     rim_edge_threshold: float = 0.25  # edge ratio on the hole rim → "not drilled through"
     shape_tol_ratio: float = 0.25  # aspect-ratio tolerance (slot/cut-out)
     outline_min_area_px: int = 80  # minimum area of an outline deviation
+    # Size of the whole part (linear) relative to the references: tolerance ±2 %. The alignment
+    # compensates scale changes up to localization.max_scale_change for the pixel-wise methods;
+    # this check keeps over-/undersized parts (and a camera that has been moved) NOK.
+    size_tol_ratio: float = 0.02
     # Absolute tolerances from the drawing (used instead of the learned ones once the
     # camera is calibrated in mm). None = use the learned tolerances.
     pos_tol_mm: float | None = None  # max. hole position deviation
@@ -170,7 +179,9 @@ class DriftConfig:
     window: int = 20  # parts in the rolling window
     contrast_tol: float = 0.15  # ±15 % contrast part ↔ belt (lighting ageing, exposure)
     background_tol: float = 20.0  # grey levels (ambient light, dirty belt/backlight)
-    area_tol: float = 0.03  # ±3 % part area (camera distance/zoom changed)
+    # ±2 % part area (≈ ±1 % linear: camera distance/zoom changed) – warns before the size check of
+    # every part (±2 % linear, method.size_tol_ratio) starts rejecting parts
+    area_tol: float = 0.02
     sharpness_tol: float = 0.25  # −25 % edge steepness (focus, motion blur)
 
 

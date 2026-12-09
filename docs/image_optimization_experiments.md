@@ -413,3 +413,82 @@ Seeds 1001–1002 (7 200 test images, never used before), baseline code `3aebe50
 Report: [`evaluation_runs/FINAL_holdout.md`](evaluation_runs/FINAL_holdout.md). FN 548 → 524 (−24), 24 images
 improved / **0 worsened**, FP 0 → 0, recall 88.58 % → 89.08 %, precision 100 % → 100 %. Front-light scratch FN
 139 → 115 (−17 %). The dev result (−55 FN, 58 : 3 image flips baseline → final) is confirmed on unseen data.
+
+---
+
+# Phase 2 – detection logic for live operation (released by the user after the final report)
+
+The user released the points reported as needing a decision ("implement everything as is best for live
+operation"). Same process as before (one change per experiment, dev seeds only, KEEP/REJECT), plus the robustness
+(phase 16) and detection-limit (phase 17) runs for every change, because these changes target exactly those
+cases. The evaluation harness got further perturbations (scale 97/98/102/103 %) and a detection curve for the size
+of the whole part (`part_size_pct`); the reference values of v2.2.0 were re-measured with them
+(`experiments/robustness/{robust,limits}_v2.2.0.json`).
+
+| ID | Topic | Change | Decision | FN (dev) | FP (dev) |
+|---|---|---|---|---|---|
+| IMG-017 | FAIL-006 scale | scale compensation in the fine alignment + part size check in geometry | **KEEP** | 784 → 784 | 0 → 0 |
+
+## IMG-017 – Scale compensation in the fine alignment + part size check (FAIL-006)
+
+**Problem.** A 1 % scale change of the image (camera distance, part height, mount drift) made 600 of 720 good
+parts NOK (v2.2.0); 2 % made all of them NOK. In live operation this means: the camera is bumped by a few
+millimetres → the line stops with "surface defect" everywhere, and the real cause is not named.
+
+**Hypothesis.** If the fine alignment also estimates the scale and renders the part at the reference size, the
+pixel-wise methods (diff, PCA) no longer see a scale change. To keep oversized/undersized parts NOK, the measured
+size must then be checked explicitly (geometry), with its own tolerance and a plain message.
+
+**Change (one functional unit – compensation without the size check would lose the detection of wrong part
+sizes).**
+* `alignment.py`: size estimate from the outline area of the coarsely aligned part (50 % level, same as the
+  reference). If it differs from the reference by more than 0.25 % (`SCALE_DEADBAND`), the ECC runs with an
+  affine motion model, started at the estimated scale, and the result is reduced to the nearest similarity
+  (√det scale, no shear); the applied scale is limited to ±`localization.max_scale_change` (default 4 %).
+  Below the dead band the rigid ECC runs as before → nominal parts are processed bit-identically (no added
+  resampling noise, no added time). `AlignedPart.size_ratio` / `scale_applied` carry the result.
+* `methods.py` geometry: new check `PART_SIZE` – |size / nominal − 1| against `method.size_tol_ratio`
+  (default ±2 %, at least 4 σ of the references, widened by operator-accepted parts); leave-one-out screening of
+  references by size; the size scatter is in the training report.
+* `model.measure`: the drift "area" is reported in working-image pixels (compensated scale put back);
+  `drift.area_tol` 3 % → 2 % (≈ 1 % linear), so the drift warning comes before the per-part size check rejects.
+* Models taught in before: `max_scale_change` missing in the stored settings → 0 (rigid alignment, no size check)
+  – their behaviour does not change until they are taught in again.
+* UI: plain text "Part too big / too small (or camera moved)".
+
+**Results.**
+* Dev set (10 800 images): identical, 0 image flips (`evaluation_runs/IMG-017.md`).
+* Sequential timing (2 interleaved runs, ms/part): 13.3 / 13.9 (before) vs. 15.0 / 13.6 – within the noise; the
+  extra contour on the coarse image costs ≈ 0.1 ms; the affine ECC only runs for parts that are really scaled.
+* Scale accuracy (10 good parts per scenario A/B/C/D, scaled 98/100/102 %): measured size within ±0.03 % (A, B,
+  D) / ±0.06 % (C).
+* Robustness (`robust_v2.2.0.json` → `robust_img017.json`, 720 good / 1 440 defective images per perturbation):
+
+| scale | FP before → after | FN before → after |
+|---|---|---|
+| 97 % | 720 → 720 (by design: −3 % > tolerance, now reported as PART_SIZE) | 0 → 0 |
+| 98 % | 720 → 436 (at the tolerance limit) | 0 → 51 |
+| **99 %** | **600 → 0** | 5 → 131 (= nominal 132: detection as without scale change) |
+| **101 %** | **600 → 0** | 3 → 131 |
+| 102 % | 720 → 205 (at the tolerance limit) | 0 → 127 |
+| 103 % | 720 → 720 (by design) | 0 → 0 |
+
+  All other perturbations unchanged (identical numbers).
+  (FN "before" at 99/101 % was low only because nearly everything was NOK.)
+* Detection curve for the whole-part size (`part_size_pct`, 120 parts per level, half larger / half smaller):
+
+| part size change | 0.5 % | 1 % | 1.5 % | 2 % | 3 % | 5 % |
+|---|---|---|---|---|---|---|
+| v2.2.0 (rated NOK) | 8 % | 74 % | 100 % | 100 % | 100 % | 100 % |
+| IMG-017 | 0 % | 0 % | 0 % | 48 % | 100 % | 100 % |
+
+  Before, the accidental tolerance was ≈ 0.7 % (diff method; no message about the cause); now the tolerance is the
+  declared ±2 % with the message "part x % larger/smaller". Scratch/position/diameter curves unchanged.
+* Clean teach-in check: 2/120 excluded, 8/120 suspects (unchanged).
+* Tests: 80 passed (6 new: scale 0.99/1.015 compensated and OK, 0.96/1.04 NOK with PART_SIZE, scratches on a
+  scaled part found, old model keeps the rigid alignment).
+
+**Decision: KEEP.** No detection lost on the dev set, ±1 % scale now harmless, wrong sizes reported with their
+cause. **Note for live operation:** ±2 % linear is a default; for parts with a real size tolerance set
+`method.size_tol_ratio` from the drawing (e.g. 0.005 for ±0.5 %). If parts of different height run under the same
+model, the camera should be mounted so that the height difference stays well below 2 % of the working distance.

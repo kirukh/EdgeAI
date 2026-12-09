@@ -70,6 +70,43 @@ def test_geometry_defects_classified(front_model, defect, kind):
         assert kind in {d.kind for d in r.defects}
 
 
+def _scaled(frame: np.ndarray, k: float) -> np.ndarray:
+    """The image as seen from a camera that is k times closer (whole image scaled about its centre)."""
+    import cv2
+
+    h, w = frame.shape[:2]
+    m = cv2.getRotationMatrix2D((w / 2, h / 2), 0, k)
+    return cv2.warpAffine(frame, m, (w, h), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+
+
+@pytest.mark.parametrize("k", [0.99, 1.015])
+def test_small_scale_change_is_compensated(front_model, k):
+    """Camera distance / part height changes the image scale by ~1 %: good parts stay OK, the size is measured."""
+    rng = np.random.default_rng(21)
+    for f in frames("A", "front", 4, rng):
+        img = _scaled(f, k)
+        assert abs(front_model.align(img).size_ratio - k) < 0.002
+        r = front_model.inspect(img)
+        assert r.ok, [d.to_dict() for d in r.defects]
+
+
+@pytest.mark.parametrize("k", [0.96, 1.04])
+def test_oversized_part_is_nok(front_model, k):
+    """A part (or camera distance) outside the size tolerance (±2 %) is NOK with a size defect."""
+    rng = np.random.default_rng(22)
+    for f in frames("A", "front", 2, rng):
+        r = front_model.inspect(_scaled(f, k))
+        assert r.status == "NOK"
+        assert "PART_SIZE" in {d.kind for d in r.defects}
+
+
+def test_scaled_scratch_still_found(front_model):
+    """Scale compensation must not hide surface defects."""
+    rng = np.random.default_rng(23)
+    found = [not front_model.inspect(_scaled(f, 1.012)).ok for f in frames("A", "front", 6, rng, "scratch")]
+    assert sum(found) >= 4
+
+
 def test_blind_hole_frontlight(front_model):
     rng = np.random.default_rng(5)
     for f in frames("A", "front", 4, rng, "blind"):
@@ -105,6 +142,25 @@ def test_save_load_roundtrip(tmp_path, front_model):
     assert again.sensitivity == {"geometry": 1.4, "diff": 1.0, "pca": 1.0}
     front_model.save(tmp_path)  # same name → replaced, nothing left over
     assert sorted(p.name for p in tmp_path.iterdir()) == ["A-front"]
+
+
+def test_model_without_scale_compensation_keeps_its_alignment(tmp_path, front_model):
+    """Models taught in before the scale compensation keep their (rigid) alignment and get no size check."""
+    import json
+
+    front_model.save(tmp_path)
+    meta_path = tmp_path / "A-front" / "meta.json"
+    meta = json.loads(meta_path.read_text())
+    del meta["localization"]["max_scale_change"]
+    for k in ("size_ref", "size_std", "size_accept"):
+        del meta["methods"]["geometry"][k]
+    meta_path.write_text(json.dumps(meta))
+    old = QCModel.load(tmp_path / "A-front")
+    assert old.loc_cfg.max_scale_change == 0.0
+    rng = np.random.default_rng(24)
+    f = frames("A", "front", 1, rng)[0]
+    assert old.align(_scaled(f, 1.04)).size_ratio == 1.0
+    assert front_model.loc_cfg.max_scale_change > 0
 
 
 def test_too_few_references():

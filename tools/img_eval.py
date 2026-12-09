@@ -422,8 +422,12 @@ PERTURB = {
     "contrast+15%": lambda f: np.clip((f - f.mean()) * 1.15 + f.mean(), 0, 255),
     "blur0.8": lambda f: cv2.GaussianBlur(f, (0, 0), 0.8),
     "noise4": lambda f: np.clip(f + np.random.default_rng(int(f.sum()) % 2**31).normal(0, 4, f.shape), 0, 255),
+    "scale97%": lambda f: _scale(f, 0.97),
+    "scale98%": lambda f: _scale(f, 0.98),
     "scale99%": lambda f: _scale(f, 0.99),
     "scale101%": lambda f: _scale(f, 1.01),
+    "scale102%": lambda f: _scale(f, 1.02),
+    "scale103%": lambda f: _scale(f, 1.03),
     "gradient±15%": lambda f: np.clip(f * np.linspace(0.85, 1.15, f.shape[1])[None, :, None], 0, 255),
 }
 
@@ -471,6 +475,7 @@ LIMIT_LEVELS = {
     "scratch_contrast": [0.15, 0.25, 0.35, 0.5, 0.75, 1.0],  # × nominal scratch contrast (60/70 grey levels)
     "position_px": [2, 3, 4, 5, 6, 8, 10],  # hole offset in px (tolerance minimum 6 px)
     "diameter_pct": [2, 4, 6, 8, 10, 15],  # hole diameter change in % (tolerance minimum 10 %)
+    "part_size_pct": [0.5, 1, 1.5, 2, 3, 5],  # whole part (outline + holes) larger/smaller in %
 }
 
 
@@ -478,6 +483,15 @@ def _limit_part(kind: str, level: float, pt: str, rng: np.random.Generator) -> S
     if kind == "scratch_contrast":
         part = S.make_part(pt, "scratch", rng)
         part.scratches[0]["delta"] *= level
+        return part
+    if kind == "part_size_pct":
+        part = S.make_part(pt, None, rng)
+        f = 1 + (level / 100) * (1 if rng.random() < 0.5 else -1)
+        part.outline = part.outline * f
+        for h in part.holes:
+            for k in ("x", "y", "r", "w", "h"):
+                if k in h:
+                    h[k] *= f
         return part
     part = S.make_part(pt, None, rng)
     h = part.holes[int(rng.integers(len(part.holes)))]

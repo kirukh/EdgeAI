@@ -55,6 +55,11 @@ class AlignedPart:
     polarity: str
     part_level: float
     bg_level: float
+    # Size of the part relative to the reference (linear, 1.0 = same size), measured by the fine
+    # alignment. The aligned images are rendered at the reference size (up to
+    # ``LocalizationConfig.max_scale_change``); geometry checks this value against its tolerance.
+    size_ratio: float = 1.0
+    scale_applied: float = 1.0  # part of size_ratio that was compensated in the rendering
 
 
 def to_gray(img: np.ndarray) -> np.ndarray:
@@ -217,7 +222,7 @@ def _render_norm(gray, to_canvas, canvas, part_level, bg_level) -> np.ndarray:
     return _normalize(_warp(gray, to_canvas, canvas, border_value=int(bg_level)), bg_level, part_level)
 
 
-def render(frame, gray, det, to_canvas, canvas, part_level, bg_level) -> AlignedPart:
+def render(frame, gray, det, to_canvas, canvas, part_level, bg_level, size_ratio=1.0, scale_applied=1.0) -> AlignedPart:
     gray_c = _warp(gray, to_canvas, canvas, border_value=int(bg_level))
     bgr_c = _warp(frame, to_canvas, canvas, border_value=(int(bg_level),) * 3)
     filled_c = _warp(det.filled_mask, to_canvas, canvas, nearest=True)
@@ -234,6 +239,8 @@ def render(frame, gray, det, to_canvas, canvas, part_level, bg_level) -> Aligned
         polarity=det.polarity,
         part_level=part_level,
         bg_level=bg_level,
+        size_ratio=float(size_ratio),
+        scale_applied=float(scale_applied),
     )
 
 
@@ -262,6 +269,19 @@ def _inner_region(reference_norm: np.ndarray) -> np.ndarray:
     if contours:
         cv2.drawContours(filled, [max(contours, key=cv2.contourArea)], -1, 255, cv2.FILLED)
     return cv2.erode(filled, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9))) > 0
+
+
+def _outline_area(norm: np.ndarray) -> float:
+    """Area inside the outer contour at the 50 % level between belt and part (sub-pixel contour)."""
+    binary = (norm > 0.5).astype(np.uint8)
+    contours, _ = cv2.findContours(binary, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+    return float(max((cv2.contourArea(c) for c in contours), default=0.0))
+
+
+# Below this size change the fine alignment stays rigid (rotation + shift): such small scale
+# differences do not disturb the pixel-wise comparison (±0.5 % was measured to cause no false
+# alarm without any compensation), and re-sampling every nominal part would only add noise and time.
+SCALE_DEADBAND = 0.0025
 
 
 def _rotate_canvas_image(img: np.ndarray, angle: float, mirror: bool) -> np.ndarray:
@@ -391,7 +411,24 @@ def align_part(
 
     if cfg.use_ecc_refine:
         datum = _ref_cached(reference_norm, f"datum_{cfg.ecc_datum}", lambda: _use_outline_datum(cfg, reference_norm))
-        refined = _ecc_refine(frame, gray, det, norm, to_canvas, canvas, reference_norm, part_level, bg_level, datum)
+        size_guess = 1.0
+        if cfg.max_scale_change > 0:  # size of the part relative to the reference, from the outline area
+            ref_area = _ref_cached(reference_norm, "outline_area", lambda: _outline_area(reference_norm))
+            size_guess = math.sqrt(_outline_area(norm) / ref_area) if ref_area > 0 else 1.0
+        refined = _ecc_refine(
+            frame,
+            gray,
+            det,
+            norm,
+            to_canvas,
+            canvas,
+            reference_norm,
+            part_level,
+            bg_level,
+            datum,
+            cfg.max_scale_change,
+            size_guess,
+        )
         if refined is not None:
             return refined
     return render(frame, gray, det, to_canvas, canvas, part_level, bg_level)
@@ -413,7 +450,37 @@ def _use_outline_datum(cfg: LocalizationConfig, reference_norm: np.ndarray) -> b
     return circularity < 0.9
 
 
-def _ecc_refine(frame, gray, det, norm, to_canvas, canvas, ref, part_level, bg_level, outline_datum=False):
+def _similarity(warp: np.ndarray, centre: tuple[float, float], max_change: float) -> tuple[np.ndarray, float, float]:
+    """Closest similarity transform (rotation + uniform scale + shift) to an affine ECC result.
+
+    → (2×3 warp, measured scale, applied scale). The scale is the geometric mean of the two axis
+    scales (√det); shear and unequal axis scales are dropped. The applied scale is limited to
+    1 ± ``max_change``; the shift is chosen so that the canvas centre (part centroid) maps to the
+    same place as with the affine result."""
+    a = warp[:, :2].astype(np.float64)
+    s = math.sqrt(max(float(np.linalg.det(a)), 1e-9))
+    theta = math.atan2(a[1, 0] - a[0, 1], a[0, 0] + a[1, 1])
+    applied = min(max(s, 1.0 - max_change), 1.0 + max_change)
+    r = applied * np.array([[math.cos(theta), -math.sin(theta)], [math.sin(theta), math.cos(theta)]])
+    c = np.array(centre, np.float64)
+    t = a @ c + warp[:, 2].astype(np.float64) - r @ c
+    return np.hstack([r, t[:, None]]), s, applied
+
+
+def _ecc_refine(
+    frame,
+    gray,
+    det,
+    norm,
+    to_canvas,
+    canvas,
+    ref,
+    part_level,
+    bg_level,
+    outline_datum=False,
+    max_scale_change=0.0,
+    size_guess=1.0,
+):
     # Registration on the smoothed shape only. Surface texture such as brushed metal
     # rotates with the part and would otherwise bias the result.
     # outline_datum=True: only the filled outer contour is used (like datum edges on a
@@ -443,12 +510,21 @@ def _ecc_refine(frame, gray, det, norm, to_canvas, canvas, ref, part_level, bg_l
     tmpl_half = _ref_cached(ref, f"ecc_tmpl_{outline_datum}", lambda: half(shape(ref)))  # fixed per model
     img = shape(norm)
     warp = np.eye(2, 3, dtype=np.float32)
+    # Scale compensation: if the part is clearly larger/smaller than the reference (camera distance,
+    # part height, thermal drift of the mount), the ECC estimates a full affine transform, started
+    # from the size estimated from the outline area, and it is reduced to a similarity below.
+    scaled = max_scale_change > 0 and abs(size_guess - 1) > SCALE_DEADBAND
+    motion = cv2.MOTION_AFFINE if scaled else cv2.MOTION_EUCLIDEAN
+    if scaled:
+        c = (canvas[0] / 4.0, canvas[1] / 4.0)  # canvas centre at half resolution
+        k = size_guess
+        warp = np.array([[k, 0, (1 - k) * c[0]], [0, k, (1 - k) * c[1]]], np.float32)
     try:
         _, warp = cv2.findTransformECC(
             tmpl_half,
             half(img),
             warp,
-            cv2.MOTION_EUCLIDEAN,
+            motion,
             (cv2.TERM_CRITERIA_EPS | cv2.TERM_CRITERIA_COUNT, 80, 1e-5),
             None,
             3,
@@ -456,12 +532,17 @@ def _ecc_refine(frame, gray, det, norm, to_canvas, canvas, ref, part_level, bg_l
         warp[:, 2] *= 2.0
     except cv2.error:
         return None
+    size_ratio, applied = size_guess, 1.0
+    w = warp.astype(np.float64)
+    if scaled:
+        w, size_ratio, applied = _similarity(w, (canvas[0] / 2.0, canvas[1] / 2.0), max_scale_change)
     # Plausibility check: only accept small corrections
-    shift = float(np.hypot(warp[0, 2], warp[1, 2]))
-    angle = abs(math.degrees(math.atan2(warp[1, 0], warp[0, 0])))
-    if shift > 0.1 * canvas[0] or angle > 5:
+    # (shift of the canvas centre; a pure scale about the centre needs (1 − s)·centre)
+    shift = float(np.hypot(w[0, 2] + (applied - 1) * canvas[0] / 2.0, w[1, 2] + (applied - 1) * canvas[1] / 2.0))
+    angle = abs(math.degrees(math.atan2(w[1, 0], w[0, 0])))
+    if shift > 0.1 * canvas[0] or angle > 5 or abs(size_ratio - 1) > 0.25:
         return None
-    w3 = np.vstack([warp.astype(np.float64), [0, 0, 1]])
+    w3 = np.vstack([w, [0, 0, 1]])
     # ECC: aligned(W·x) ≈ ref(x)  →  canvas→original = inv(to_canvas) · W
     to_orig = np.linalg.inv(to_canvas) @ w3
-    return render(frame, gray, det, np.linalg.inv(to_orig), canvas, part_level, bg_level)
+    return render(frame, gray, det, np.linalg.inv(to_orig), canvas, part_level, bg_level, size_ratio, applied)
