@@ -85,3 +85,18 @@ Per-method AUROC: diff 0.9486, pca 0.9469, geometry 0.8956 (geometry is not mean
   Python 3.13; pre-existing, not related).
 * **Decision: KEEP.** Fewer FN, no FP, no defect type worse in total, no run-time cost.
 
+## IMG-002 – Bicubic instead of bilinear interpolation in the alignment warp — **REJECT**
+
+* **Hypothesis.** Bilinear resampling during rotation/sub-pixel shift is a low-pass filter that weakens thin lines;
+  bicubic interpolation keeps more contrast → fewer missed scratches.
+* **Change.** `alignment._warp`: `cv2.INTER_LINEAR` → `cv2.INTER_CUBIC` for all grey/colour warps (masks stay
+  nearest-neighbour). Affects every method.
+* **Data.** Dev seeds 1–3, all scenarios/conditions. Baseline = IMG-001. `results/img002_dev.json`.
+* **Result.** FN 817 → 810 (−7; nominal +1, noise ±0, blur −6, drift −2, subtle ±0); FP 0 → 0. Flips 9 improved /
+  2 worsened, all scratches (sign test p ≈ 0.07 – not clearly above noise). Scratch FN 506 → 499, all other types
+  unchanged. Good-part fused p95 0.400 → 0.403, PCA AUROC 0.9469 → 0.9458 (slightly worse), diff AUROC
+  0.9489 → 0.9495.
+* **Run time.** Sequential 11.9 → 13.2 ms/part (+11 %), training 0.70 → 0.85 s.
+* **Decision: REJECT.** Benefit too small and not clearly significant for +11 % inspection time on the Pi;
+  slight loss of margin on good parts. Change reverted completely (`git checkout qc/alignment.py`).
+
