@@ -156,3 +156,25 @@ Per-method AUROC: diff 0.9486, pca 0.9469, geometry 0.8956 (geometry is not mean
   tile-wise equalisation partly flattens the defect in its own tile (content-dependent mapping).
 * **Decision: REJECT.** Clear regression, including a geometry defect type. Reverted.
 
+## IMG-007 – Unsharp masking before the reference comparison — **INVESTIGATE** (not kept)
+
+* **Hypothesis.** Unsharp masking (amount 1.0, σ = 1 px – standard values chosen beforehand, not tuned) of the
+  normalised image raises thin defects before the 3 × 3 smoothing of the comparison → fewer missed scratches.
+* **Change.** Sharpened normalised image as input of the reference comparison (first applied inside `_norm`).
+* **Data.** Dev seeds, baseline = IMG-001. `results/img007_dev.json`.
+* **Result.** FN 817 → 781 (−36), FP 0 → 0. Flips 37 improved / 1 worsened. By condition: nominal −6, noise −5,
+  blur −19, drift −6, subtle ±0. Scratch FN 506 → 471, stain 311 → 310, geometry types unchanged (0 FN; their
+  margins shrink slightly, e.g. diameter median 19.9 → 18.3, minima unchanged). diff score of all 3 600 good parts
+  stays 0. Run time 11.2 vs 10.8–11.3 ms/part (no measurable cost).
+* **Problems found.**
+  1. *Compatibility:* changing `_norm` would alter models that were saved before (their mean/spread were learned
+     without sharpening). Would have to be a new representation that only new models use.
+  2. *Teach-in (reference screening):* `tests/test_screening.py::test_clean_teach_in_excludes_nothing[B-back]` fails –
+     a good reference is excluded as "defective" (42 px in the leave-one-out comparison). Diagnosis: all deviating
+     pixels lie on hole edges. Under backlight an edge is a full 0 → 1 step; sharpening amplifies the overshoot, so
+     the normal hole-position scatter of good parts (±0.5 px) becomes a deviation. Over 120 clean teach-ins
+     (6 scenarios × 20 seeds): `norm` 0 false exclusions, sharpened 1 (B backlight). Rare, but systematic.
+* **Decision: INVESTIGATE.** Clear benefit for scratches, but a side effect on the teach-in at strong edges.
+  Not kept; reverted completely. Follow-up IMG-008: sharpen only the material interior, away from edges (the edge
+  area is the geometry method's job; the target defects are surface defects).
+
