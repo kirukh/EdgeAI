@@ -114,3 +114,18 @@ Per-method AUROC: diff 0.9486, pca 0.9469, geometry 0.8956 (geometry is not mean
   threshold rises faster than the signal. Hypothesis refuted.
 * **Decision: REJECT.** Reverted (`git checkout qc/config.py`).
 
+## IMG-004 – No smoothing before the reference comparison (`diff_blur` 3 → 1) — **REJECT**
+
+* **Hypothesis.** Continuation of IMG-001: without any Gaussian the full scratch peak is kept; the spread floor
+  absorbs the extra pixel noise → fewer missed scratches.
+* **Change.** `MethodConfig.diff_blur` default 3 → 1 (no blur). **Data.** Dev seeds, baseline = IMG-001.
+  `results/img004_dev.json`.
+* **Result.** FN 817 → 815 (−2), FP 0 → 0. Flips 14 improved / 12 worsened (all scratches). By condition: blur −11,
+  but nominal +3, noise +3, drift +3, subtle ±0. Scratch median score 0.649 → 0.631. The margins of geometry defects
+  shrink (diameter median 19.9 → 17.4, position 19.4 → 18.6 – the diff contribution) although none is missed.
+* **Run time.** 11.9 → 11.4 ms/part.
+* **Analysis.** Without smoothing the above-threshold region of a scratch becomes narrower than 3 px and is removed
+  by the 3 × 3 opening more often (root cause 2); only in the defocused condition, where the optics already
+  smooth, the higher peak helps. The smoothing optimum of the current post-processing is σ ≈ 0.8 (IMG-001).
+* **Decision: REJECT.** Mixed, no clear benefit, smaller margins. Reverted.
+
