@@ -140,3 +140,19 @@ Per-method AUROC: diff 0.9486, pca 0.9469, geometry 0.8956 (geometry is not mean
 * **Run time.** 11.9 → 11.9 ms/part.
 * **Decision: REJECT.** No relevant FN benefit, PCA separation and good-part margin slightly worse. Reverted.
 
+## IMG-006 – CLAHE as representation for the reference comparison (`diff_representation` norm → clahe) — **REJECT**
+
+* **Hypothesis.** Local contrast enhancement (CLAHE, clip limit 2, 8 × 8 tiles – the existing `clahe`
+  representation) raises the contrast of faint scratches and stains → fewer missed surface defects.
+* **Change.** `MethodConfig.diff_representation` default `norm` → `clahe`. **Data.** Dev seeds, baseline = IMG-001.
+  `results/img006_dev.json`.
+* **Result.** FN 817 → 1 054 (+237), FP 0 → 0. Flips 3 improved / 240 worsened. Scratch FN 506 → 727, stain
+  311 → 324, **blind hole 0 → 3** (a geometry defect type is now missed – the diff contribution drops, minimum score
+  6.0 → 0.66). Margins of all other geometry defects shrink. diff AUROC 0.9489 → 0.9240. Lighting drift suffers
+  least (CLAHE is applied to the raw grey image, not the photometrically normalised one).
+* **Run time.** 11.9 → 12.0 ms/part.
+* **Analysis.** CLAHE amplifies the brushed texture as much as the defects: the share of the part where the learned
+  spread is at its floor falls from 98 % to 73 % (part A, seed 1), so the z-score of a defect does not rise; and the
+  tile-wise equalisation partly flattens the defect in its own tile (content-dependent mapping).
+* **Decision: REJECT.** Clear regression, including a geometry defect type. Reverted.
+
