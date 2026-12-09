@@ -44,6 +44,8 @@ Experiments: [`image_optimization_experiments.md`](image_optimization_experiment
   as "different in the image comparison (63 px)".
 * **Status.** Present in the baseline code (identical before/after IMG-001). Teach-in logic, not pre-processing.
   Not yet analysed in depth; candidate for plan steps 25/26 (robust statistics / teach-in quality gate).
+* **Analysed (ANA-005).** The excluded reference has its slot shifted by 1.8 px (3.6 σ of the generator's scatter);
+  the exclusion is correct. No change.
 
 ## FAIL-005 – Sharpening turns hole-edge scatter into deviations (IMG-007)
 
@@ -73,6 +75,8 @@ Experiments: [`image_optimization_experiments.md`](image_optimization_experiment
 * **Problem.** +20 % brightness at inspection: front-light surface FN 42 (nominal 12); baseline 58 (24).
 * **Cause.** Bright scratches (part ≈ 180 + 60 grey levels) clip at 255 – information is lost in the camera.
 * **Status.** Exposure topic (plan phase 1/04, automatic camera setup targets level 225). Needs the camera.
+* **Phase 2.** With IMG-018b only 12 (before 42) front-light surface defects are lost at +20 %; the contrast drift
+  warning fires at this brightness (test added).
 
 ## FAIL-008 – Position offsets below the tolerance are partly reported
 

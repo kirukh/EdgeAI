@@ -108,6 +108,17 @@ def test_drift_detects_darker_lighting():
     assert any("Contrast" in w for w in mon.state()["warnings"])
 
 
+def test_drift_warns_before_overexposure_hides_bright_scratches():
+    """+20 % brightness clips bright scratches (FAIL-007) – the contrast drift warning must come up."""
+    rng = np.random.default_rng(10)
+    model = QCModel.train("A", shots("A", "front", 10, rng), LocalizationConfig(), MethodConfig(methods=["geometry"]))
+    mon = DriftMonitor(DriftConfig(window=10))
+    mon.reset(model.baseline)
+    for f in shots("A", "front", 10, rng):
+        mon.update(model.inspect(np.clip(f.astype(np.float32) * 1.2, 0, 255).astype(np.uint8), False).measurements)
+    assert any("Contrast" in w for w in mon.state()["warnings"])
+
+
 def test_dimensions_in_mm():
     rng = np.random.default_rng(3)
     mm = 0.25

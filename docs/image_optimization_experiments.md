@@ -541,3 +541,32 @@ have it → 3 × 3 opening).
   "open3").
 
 **Decision: KEEP.**
+
+## ANA-004 – Fusion / PCA (plan 33) — no change
+
+Per-image records of IMG-018b (dev): of 6 491 detected defective images, **0** were detected only through the PCA
+(geometry < 1 and diff < 1). Good parts: PCA score max 1.048, p99 0.837, 6 of 3 600 ≥ 1.0 (diff max 0.033,
+geometry max 0.358). Missed defects with PCA score 1.0–1.5: 15 (9 of them backlight stains), 0.8–1.0: 36. A lower
+PCA stand-alone level would add false alarms of the same order as the detections it gains; making the PCA
+decisive needs real images. Kept as a safety net for unknown defect types.
+
+## ANA-005 – FAIL-004 (good reference excluded in a clean teach-in) — no change
+
+Both cases (seed 2014, part B, front and backlight) exclude reference 1 with a 3 × 21 px region (z ≤ 16) at the
+short end of the slot. The generator gave this part a slot offset of −1.82 px (3.6 σ of its ±0.5 px scatter);
+geometry measures 2.0 px. The reference really differs from the other 14 → the leave-one-out screening is right.
+The diff method is stricter than the 6 px position tolerance at hole edges (FAIL-008, a specification question).
+Note: axis-parallel slot edges of the synthetic parts are rasterised in ≈ 1 px steps (measured slot centres
+93.0 / 94.0 / 95.0) – a property of the test data, not changed (no manipulation of test data).
+
+## FAIL-007 – exposure / quality gate — no change, test added
+
++20 % brightness raises the contrast by 20 % → the existing drift warning (±15 %) fires (new test
+`test_drift_warns_before_overexposure_hides_bright_scratches`). With IMG-018b only 12 front-light surface defects
+are still lost at +20 % (before 42). A per-part quality gate would not change any result of the robustness runs.
+
+## FINAL2 – Phase 2 confirmation on the hold-out seeds
+
+Seeds 1001–1002 (second and last use; no phase-2 decision was based on them), v2.2.0 → v2.3.0 (IMG-017 +
+IMG-018b): FN 524 → 468, **56 better / 0 worse**, FP 0 → 0, scratch FN 315 → 260 (median scratch score
+0.74 → 3.30). Baseline → v2.3.0: FN 548 → 468, 80 : 0. Report: `evaluation_runs/FINAL2_holdout.md`.

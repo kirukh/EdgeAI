@@ -1,5 +1,23 @@
 # Changelog
 
+## 2.3.0 – detection logic for live operation (2026-12-09)
+
+Phase 2 of the optimisation (log: `docs/image_optimization_experiments.md`, report:
+`docs/image_optimization_final.md`, section "Phase 2"). Applies to part types taught in with this version –
+**teach existing part types in again** to use it; models saved before keep their behaviour.
+
+- IMG-017 scale compensation: a camera that is 1 % closer/further away (or a slightly higher part) no longer makes
+  every good part NOK. The fine alignment measures the part size and compensates up to ±4 %
+  (`localization.max_scale_change`); a part outside ±2 % (`method.size_tol_ratio`) is NOK with the new defect
+  `PART_SIZE` ("Part too big / too small (or camera moved)"). Drift warning for the part area now at ±2 %
+  (`drift.area_tol`, ≈ 1 % linear), so it comes before parts are rejected.
+- IMG-018b thin scratches: the reference comparison no longer deletes 1–2 px wide deviations inside the material
+  (`method.diff_cleanup` = "lines"; at the edges the 3 × 3 opening stays). Scratches at 75 % of the nominal contrast:
+  19 % → 96 % detected.
+- Hold-out confirmation: FN 524 → 468 (56 better, 0 worse), false alarms 0 → 0; front-light surface defects missed
+  148 (2.1) → 124 (2.2) → 68. ≈ +0.3 ms per part.
+- Evaluation: robustness runs with scale 97–103 %, detection curve for the part size. 8 new tests (82 in total).
+
 ## 2.2.0 – image optimisation (2026-12-09)
 
 Systematic, experiment-by-experiment optimisation of the image pre-processing (plan:

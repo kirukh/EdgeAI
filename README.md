@@ -185,6 +185,11 @@ use `diff[sharp]` (normalised image, unsharp mask inside the material) with a 3 
 keep their stored representation. `python tools/img_eval.py` is the reproducible evaluation used for it
 (development/final seeds, difficult conditions, robustness and detection limits).
 
+Since 2.3 the fine alignment also compensates small scale changes (camera distance, part height; up to ±4 %,
+`localization.max_scale_change`) and the geometry check reports a part that is more than ±2 % larger or smaller
+(`method.size_tol_ratio`, defect `PART_SIZE`); thin scratches inside the material are no longer removed by the noise
+filter of the reference comparison (`method.diff_cleanup`). Both apply to part types taught in with 2.3 or later.
+
 > **Important:** the synthetic defects are pronounced and self-modelled. The 100 % values only show that the
 > pipeline works, not how well it performs on real parts. Repeat the evaluation with real photos, including
 > borderline defects: small offsets, slightly wrong diameters, fine scratches.

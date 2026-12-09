@@ -135,9 +135,11 @@ size per inspection (≈ 0.4 MB); peak RSS of the evaluation process unchanged (
 * Synthetic data only; the texture of real surfaces (machining marks, reflections) may react differently to the
   sharpening → validate with real photos (`qc evaluate --train … --test …` compares `diff[norm]` and `diff[sharp]`).
 * Camera phase (focus, exposure, gain, lighting) and Pi measurements need the hardware – not done.
-* FAIL-001: half-contrast scratches stay undetected – limited by the 3 × 3 opening (detection logic).
+* FAIL-001: half-contrast scratches stay undetected – limited by the 3 × 3 opening (detection logic; solved in
+  phase 2, IMG-018b – see below).
 * FAIL-002: surface defects under backlight are physically invisible.
-* FAIL-006: a scale change of 1 % (camera distance / part height) makes every good part NOK – pre-existing.
+* FAIL-006: a scale change of 1 % (camera distance / part height) makes every good part NOK – pre-existing (solved
+  in phase 2, IMG-017 – see below).
 
 ## 16. Recommendations (need a decision – detection logic / architecture, therefore not done)
 
@@ -152,3 +154,79 @@ size per inspection (≈ 0.4 MB); peak RSS of the evaluation process unchanged (
 4. **Quality gate (plan 26/35):** learn sharpness/exposure limits from the teach-in images (the drift monitor
    already measures contrast, background, area, sharpness) and answer `NOT_INSPECTED/RETAKE` instead of NOK.
 5. **Real images:** build Dataset A/B/C from real parts; repeat the final comparison; then measure on the Pi 3.
+
+
+---
+
+# Phase 2 – detection logic for live operation (v2.3.0)
+
+After the report above, the user released the recommendations of section 16 ("implement everything as is best for
+live operation"). Same process, log in [`image_optimization_experiments.md`](image_optimization_experiments.md)
+(IMG-017, IMG-018, IMG-018b, ANA-004, ANA-005, FINAL2).
+
+## P2.1 Changes kept
+
+| ID | Problem | Change | Effect |
+|---|---|---|---|
+| IMG-017 | FAIL-006: ±1 % scale → every good part NOK | fine alignment estimates the scale (affine ECC reduced to a similarity, only for a size change > 0.25 %, up to ±4 %); geometry checks the part size (`PART_SIZE`, ±2 %, `method.size_tol_ratio`); drift area tolerance 3 → 2 % | scale 99/101 %: 600 → **0** false alarms; dev set unchanged (0 flips); wrong size reported as such |
+| IMG-018b | FAIL-001: 3 × 3 opening deletes thin scratches | inside the material (≥ 3 px from edges) openings with 5 px line elements in 4 directions; 3 × 3 opening stays at the edges (`method.diff_cleanup` = "lines") | dev FN 784 → 709 (75 : 0), FP 0; scratch 0.75 × contrast 19 → 96 %; front-light surface FN under the robustness perturbations 10–42 → 0 (bright +20 %: 12) |
+
+Rejected/investigated: IMG-018 (line cleanup everywhere – 20 false alarms from 1 px lines along hole edges).
+Not changed after analysis:
+* **Fusion / PCA (ANA-004):** on the 7 200 defective dev images the PCA decided **no** detection on its own (all
+  detected parts have geometry or diff ≥ 1). Good parts reach up to 1.05 × the PCA threshold (6 of 3 600 ≥ 1),
+  while only 15 missed defects lie between 1.0 and 1.5 → lowering the PCA stand-alone level would trade misses for
+  false alarms. The PCA stays as a safety net for defect types that are not in the synthetic data.
+* **Quality gate / exposure (FAIL-007):** the existing contrast drift warning (±15 %) fires at +20 % brightness
+  (new test); a per-part gate is not needed – blur, noise, brightness ±10 % and contrast ±15 % now cost no detection
+  at all (robustness table).
+* **FAIL-004 (good reference excluded in 2 / 120 clean teach-ins):** the excluded reference really has its slot
+  shifted by 1.8 px (3.6 σ of the generator's scatter, measured 2.0 px); the screening is right. Unchanged.
+* **Sigma floor / z threshold** (half-contrast scratches): not changed – lower values would raise the false-alarm
+  risk on real surfaces, which cannot be checked without real images.
+
+## P2.2 Final confirmation on the hold-out seeds
+
+The hold-out set was used once for v2.2.0 and once more for this confirmation; no phase-2 decision was taken on it.
+Report: [`evaluation_runs/FINAL2_holdout.md`](evaluation_runs/FINAL2_holdout.md).
+
+| hold-out (7 200 images) | baseline (3aebe50) | v2.2.0 | v2.3.0 |
+|---|---|---|---|
+| FN | 548 | 524 | **468** |
+| FP | 0 | 0 | **0** |
+| recall | 88.58 % | 89.08 % | **90.25 %** |
+| front-light surface defects missed (of 800) | 148 | 124 | **68** |
+| image flips vs. previous | – | 24 : 0 | **56 : 0** |
+
+Overall baseline → v2.3.0: dev FN 839 → 709 (130 : 0), hold-out FN 548 → 468 (80 : 0), no false alarm anywhere.
+(The recall column counts all defective images incl. the physically invisible backlight surface defects.)
+
+## P2.3 Robustness and detection limits, v2.2.0 → v2.3.0
+
+| perturbation (720 good / 1 440 defective) | FP v2.2.0 → v2.3.0 | front-light surface FN v2.2.0 → v2.3.0 |
+|---|---|---|
+| none / noise / blur / contrast −15 % | 0 → 0 | 12 / 10 / 13 / 12 → 0 / 0 / 0 / 0 |
+| brightness −20 / +10 / +20 % | 0 → 0 | 13 / 18 / 42 → 0 / 0 / 12 |
+| scale 99 % / 101 % | **600 / 600 → 0 / 0** | 5 / 3 → 0 / 0 |
+| scale 98 % / 102 % | 720 / 720 → 436 / 205 (tolerance limit ±2 %) | – |
+| scale 97 % / 103 % | 720 → 720 (rejected on purpose: PART_SIZE) | – |
+
+| detection rate | 0.5 | 0.75 | 1.0 × scratch contrast | part size ±1 % | ±1.5 % | ±2 % | ±3 % |
+|---|---|---|---|---|---|---|---|
+| v2.2.0 | 0 % | 19 % | 95 % | 74 % (unnamed diff hits) | 100 % | 100 % | 100 % |
+| v2.3.0 | 19 % | **96 %** | **100 %** | 0 % | 0 % | 48 % | 100 % |
+
+Position and diameter curves unchanged. Teach-in check unchanged (2/120 excluded, 8/120 suspects).
+Run time (sequential, this container): ≈ +0.3 ms per part (four extra openings in the diff; the affine ECC only
+runs for scaled parts). 82 tests pass.
+
+## P2.4 Notes for live operation
+
+* **Part size tolerance:** ±2 % linear is a default that keeps a slightly moved camera harmless and still reports
+  clearly oversized parts. With a calibrated camera and a real size tolerance set `method.size_tol_ratio` from the
+  drawing. If the camera has been moved by more than ≈ 1 %, the drift monitor warns ("Parts look bigger or smaller
+  …") before parts are rejected; then re-check the mounting or teach in again.
+* **Existing models** (taught in with ≤ 2.2) keep rigid alignment and the 3 × 3 opening – their behaviour does not
+  change. **Teach the part types in again** to get both improvements.
+* Still open (hardware needed): real images (Dataset A/B/C), Raspberry Pi timing, camera phase. Backlight surface
+  defects remain physically invisible (FAIL-002).
