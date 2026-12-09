@@ -26,6 +26,7 @@ Harness: `tools/img_eval.py` (summaries in `experiments/results/`, per-image rec
 | IMG-012a | 12 Unsharp (vary) | sharpening amount 1.0 → 0.5 | REJECT | 784 → 803 | 0 → 0 |
 | IMG-012b | 12 Unsharp (vary) | sharpening amount 1.0 → 1.5 | REJECT | 784 → 774 | 0 → 0 |
 | IMG-013 | 13 Laplacian | Laplacian instead of unsharp detail (interior) | REJECT | 784 → 811 | 0 → 0 |
+| IMG-014 | 15 Scharr | Scharr instead of Sobel in the PCA edge image | REJECT | 784 → 784 | 0 → 0 |
 
 Numbering note: experiment IDs are in the order the experiments were run; the plan step (section 69) is given
 alongside. Phase 1 (camera) and phase 19 (Raspberry Pi) need the hardware – see the end of this file.
@@ -323,4 +324,16 @@ not a pre-processing topic. From now on every candidate must keep 2 / 120 and 8 
 * **Analysis.** With coefficient 0.2 the boost of a 2 px line is smaller than the unsharp mask's (amount 1, σ 1);
   the Laplacian also reacts mostly to single-pixel detail, which the following smoothing removes again.
 * **Decision: REJECT.** Reverted; IMG-008 stays.
+
+## IMG-014 – Scharr instead of Sobel for the PCA edge representation (plan 14/15) — **REJECT**
+
+* **Hypothesis.** Scharr's better rotational accuracy gives arbitrarily oriented scratches more uniform gradient
+  responses → higher PCA residual.
+* **Change.** `_edges`: `Sobel(ksize 3)` → `Scharr / 4` (same magnitude scale). Baseline = IMG-008.
+  Report [`evaluation_runs/IMG-014.md`](evaluation_runs/IMG-014.md).
+* **Result.** FN 784 → 784, FP 0 → 0, **0 flips**; PCA AUROC 0.9469 → 0.9467; teach-in 2 / 7 (suspects −1).
+* **Analysis.** After the 5 × 5 pre-blur and the 4.6× INTER_AREA reduction to 96 px both operators give the same
+  picture.
+* **Decision: REJECT** (no benefit → no change). Sobel stays. Canny (plan 16) is not used by the production
+  pipeline except for the blind-hole rim check (geometry, 100 % detection) – no target there.
 
