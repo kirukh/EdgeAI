@@ -20,6 +20,7 @@ Harness: `tools/img_eval.py` (summaries in `experiments/results/`, per-image rec
 | IMG-007 | 12 Unsharp | unsharp mask (whole image) | INVESTIGATE | 817 → 781 | 0 → 0 |
 | INF-002 | 26/18 | clean teach-in check | – | – | – |
 | IMG-008 | 12 Unsharp | unsharp mask inside the material only, new representation `sharp` | **KEEP** | 817 → 784 | 0 → 0 |
+| IMG-009 | 08 Median | 3 × 3 median instead of 3 × 3 Gaussian before the comparison | REJECT | 784 → 805 | 0 → 0 |
 
 Numbering note: experiment IDs are in the order the experiments were run; the plan step (section 69) is given
 alongside. Phase 1 (camera) and phase 19 (Raspberry Pi) need the hardware – see the end of this file.
@@ -252,4 +253,17 @@ not a pre-processing topic. From now on every candidate must keep 2 / 120 and 8 
 * **Tests.** 74 passed (2 new: scratch raised / edges untouched, stored representation kept). ruff clean.
 * **Decision: KEEP.** Clear FN reduction (−33, sign test 34 : 1), no FP, no defect type worse, teach-in unchanged,
   small run-time cost.
+
+## IMG-009 – Median instead of Gaussian smoothing before the comparison (plan 08) — **REJECT**
+
+* **Hypothesis.** A 3 × 3 median removes single-pixel noise but keeps lines ≥ 2 px at full height, while the 3 × 3
+  Gaussian flattens them → fewer missed scratches.
+* **Change.** `DiffMethod._rep`: `GaussianBlur(3 × 3)` → `medianBlur(3)`. **Data.** Dev seeds, baseline = IMG-008.
+  Report [`evaluation_runs/IMG-009.md`](evaluation_runs/IMG-009.md).
+* **Result.** FN 784 → 805 (+21), FP 0 → 0, flips 9 improved / 30 worsened; scratch FN 474 → 496 (median score
+  0.80 → 0.63), stain 310 → 309; geometry types still 0 FN but smaller margins (diameter median 19.9 → 17.6).
+  Only the defocus condition improves (−3). Teach-in 1 / 120 excluded (baseline 2), suspects 8.
+* **Analysis.** The median keeps the scratch peak but also keeps it as narrow as it is; the Gaussian widens the
+  above-threshold region, which the 3 × 3 opening needs (FAIL-001, cause 2) – same mechanism as IMG-004.
+* **Decision: REJECT.** Reverted.
 
