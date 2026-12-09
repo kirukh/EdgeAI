@@ -22,6 +22,7 @@ Harness: `tools/img_eval.py` (summaries in `experiments/results/`, per-image rec
 | IMG-008 | 12 Unsharp | unsharp mask inside the material only, new representation `sharp` | **KEEP** | 817 → 784 | 0 → 0 |
 | IMG-009 | 08 Median | 3 × 3 median instead of 3 × 3 Gaussian before the comparison | REJECT | 784 → 805 | 0 → 0 |
 | IMG-010 | 09 Bilateral | bilateral filter instead of 3 × 3 Gaussian before the comparison | REJECT | 784 → 802 | 0 → 0 |
+| IMG-011 | 11 Histogram equalisation | diff on the globally equalised grey image | REJECT | 784 → 1591 | 0 → 14 |
 
 Numbering note: experiment IDs are in the order the experiments were run; the plan step (section 69) is given
 alongside. Phase 1 (camera) and phase 19 (Raspberry Pi) need the hardware – see the end of this file.
@@ -280,4 +281,15 @@ not a pre-processing topic. From now on every candidate must keep 2 / 120 and 8 
 * **Analysis.** Same mechanism as IMG-004/009: whatever keeps the scratch narrow loses against the 3 × 3 opening.
   The texture is already below the spread floor, so less texture brings nothing.
 * **Decision: REJECT.** Reverted.
+
+## IMG-011 – Global histogram equalisation as input of the comparison (plan 11) — **REJECT**
+
+* **Hypothesis.** Spreading the grey-value range of the part surface raises faint defects.
+* **Change.** Temporary representation `equalize` (`cv2.equalizeHist` of the aligned grey image) as
+  `diff_representation`. Dev seeds, baseline = IMG-008. Report [`evaluation_runs/IMG-011.md`](evaluation_runs/IMG-011.md).
+* **Result.** FN 784 → 1 591 (+807), **FP 0 → 14**, flips 8 improved / 829 worsened. Blind holes 0 → 44 FN, stain
+  310 → 806, scratch 474 → 741; diff AUROC 0.950 → 0.789. Teach-in 5 / 120 excluded (baseline 2).
+* **Analysis.** The mapping depends on the whole image content (belt, part, defect): every part gets a different
+  grey-value curve, which is far larger than the defects; the photometric normalisation is lost.
+* **Decision: REJECT.** Clear regression in FN, FP and teach-in. Reverted.
 
