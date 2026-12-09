@@ -21,6 +21,7 @@ Harness: `tools/img_eval.py` (summaries in `experiments/results/`, per-image rec
 | INF-002 | 26/18 | clean teach-in check | – | – | – |
 | IMG-008 | 12 Unsharp | unsharp mask inside the material only, new representation `sharp` | **KEEP** | 817 → 784 | 0 → 0 |
 | IMG-009 | 08 Median | 3 × 3 median instead of 3 × 3 Gaussian before the comparison | REJECT | 784 → 805 | 0 → 0 |
+| IMG-010 | 09 Bilateral | bilateral filter instead of 3 × 3 Gaussian before the comparison | REJECT | 784 → 802 | 0 → 0 |
 
 Numbering note: experiment IDs are in the order the experiments were run; the plan step (section 69) is given
 alongside. Phase 1 (camera) and phase 19 (Raspberry Pi) need the hardware – see the end of this file.
@@ -265,5 +266,18 @@ not a pre-processing topic. From now on every candidate must keep 2 / 120 and 8 
   Only the defocus condition improves (−3). Teach-in 1 / 120 excluded (baseline 2), suspects 8.
 * **Analysis.** The median keeps the scratch peak but also keeps it as narrow as it is; the Gaussian widens the
   above-threshold region, which the 3 × 3 opening needs (FAIL-001, cause 2) – same mechanism as IMG-004.
+* **Decision: REJECT.** Reverted.
+
+## IMG-010 – Bilateral filter instead of Gaussian smoothing before the comparison (plan 09) — **REJECT**
+
+* **Hypothesis.** Edge-preserving smoothing (d = 5, σ_colour = 50 grey levels ≈ 0.37 in normalised units,
+  σ_space = 50 – the plan's values) flattens the texture but keeps the high-contrast scratch.
+* **Change.** `DiffMethod._rep`: `GaussianBlur(3 × 3)` → `bilateralFilter(5, 0.37, 50)`. Dev seeds, baseline =
+  IMG-008. Report [`evaluation_runs/IMG-010.md`](evaluation_runs/IMG-010.md).
+* **Result.** FN 784 → 802 (+18), FP 0 → 0, flips 6 improved / 24 worsened; scratch FN 474 → 492; geometry margins
+  smaller (diameter median 19.9 → 17.6). Teach-in check 0 / 120 excluded (baseline 2), suspects 9 / 120 (8).
+* **Run time.** diff stage ≈ 1.5 → 1.8 ms/part.
+* **Analysis.** Same mechanism as IMG-004/009: whatever keeps the scratch narrow loses against the 3 × 3 opening.
+  The texture is already below the spread floor, so less texture brings nothing.
 * **Decision: REJECT.** Reverted.
 
