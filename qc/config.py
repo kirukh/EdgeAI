@@ -123,7 +123,7 @@ class MethodConfig:
     # --- Reference image comparison (difference map) ---
     diff_z_threshold: float = 6.0
     diff_sigma_floor: float = 0.04
-    diff_blur: int = 5
+    diff_blur: int = 3
     diff_min_area_px: int = 30
 
     # --- PCA anomaly detection (ML) ---

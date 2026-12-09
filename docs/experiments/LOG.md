@@ -53,3 +53,35 @@ Per-method AUROC: diff 0.9486, pca 0.9469, geometry 0.8956 (geometry is not mean
      logic, not pre-processing → **not changed without approval** (reported).
   3. Bilinear interpolation in the alignment warp attenuates thin lines additionally (sub-pixel low-pass).
 
+## IMG-001 – Less smoothing before the reference comparison (`diff_blur` 5 → 3) — **KEEP**
+
+* **Hypothesis.** The learned spread is at the floor on 98 % of the part, so the 5 × 5 Gaussian before the z-map
+  removes no relevant noise but lowers the contrast of thin defects. A 3 × 3 Gaussian keeps more of a scratch's peak
+  → fewer missed scratches, no additional false alarms.
+* **Change.** `MethodConfig.diff_blur` default 5 → 3 (`qc/config.py`, `config.example.json`). Pre-processing of the
+  diff representation only; models saved earlier keep their own stored value.
+* **Parameters.** Gaussian kernel 3 × 3 (σ = 0.8, OpenCV default for the size). Nothing else changed.
+* **Data.** Dev seeds 1–3, all scenarios and conditions (10 800 test images). `results/img001_dev.json`.
+
+| condition | FP base→new | FN base→new | recall@maxOK base→new |
+|---|---|---|---|
+| nominal | 0→0 | 144→137 | 0.9118→0.9146 |
+| noise | 0→0 | 147→140 | 0.9104→0.9132 |
+| blur | 0→0 | 161→155 | 0.9042→0.9090 |
+| drift | 0→0 | 140→138 | 0.9111→0.9132 |
+| subtle | 0→0 | 247→247 | 0.8313→0.8313 |
+| **total** | **0→0** | **839→817 (−22)** | 0.8929→0.8954 |
+
+* **Defect types.** Scratch FN 528→506 (front light 228→206, −10 %); median scratch score 0.613→0.649. All other
+  types unchanged in FN (geometry types stay at 0 FN, their minimum scores stay ≫ 1). Stain unchanged (311).
+* **Image flips.** 25 improved, 3 worsened (all scratches; score 1.10–1.17 → 0.90–0.93). Cause of the three: the
+  narrower above-threshold region is removed a little more by the 3 × 3 opening (confirms root cause 2 of the
+  baseline analysis). Sign test 25 : 3 → clearly not noise.
+* **False positives.** 0 → 0. The diff score of all 3 600 good parts stays exactly 0 (no pixel above the threshold
+  survives) – the margin on good parts is unchanged.
+* **Run time.** Sequential `timing`: 11.8 → 11.9 ms/part (no measurable change; the parallel ms column shows
+  12.9 → 14.7 due to machine load, not the change). Training 0.62 → 0.70 s (parallel, same caveat).
+* **Tests.** 72 passed. ruff clean. mypy: 14 errors before and after (environment: newer NumPy/OpenCV stubs on
+  Python 3.13; pre-existing, not related).
+* **Decision: KEEP.** Fewer FN, no FP, no defect type worse in total, no run-time cost.
+
