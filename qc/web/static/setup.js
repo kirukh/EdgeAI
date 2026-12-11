@@ -376,8 +376,10 @@ $("simRate").onchange = (e) => api("api/sim", "POST", { defect_rate: +e.target.v
         <label>PCA <input type="number" id="tPcaStandalone" min="1" max="8" step="0.05"></label>
       </div>
       <div class="row" style="margin-top:12px">
-        <button class="primary" id="tSave">Save recipe</button>
+        <button class="primary" id="tSave">Apply live</button>
+        <button id="tSaveConfig">💾 Save to config.json</button>
         <button id="tReload">Reload</button>
+        <button id="tConfigReload">↻ Reload config.json live</button>
       </div>
       <p class="hint" id="tSaveNote"></p>
     </section>
@@ -480,6 +482,40 @@ $("simRate").onchange = (e) => api("api/sim", "POST", { defect_rate: +e.target.v
       $( "tSaveNote").textContent = r.rebuilt
         ? "Saved. The learned representation changed, so the recipe was rebuilt from its stored good references."
         : "Saved. Runtime parameters are active immediately.";
+      await loadTuning(currentSlug);
+      lastModelsKey = "";
+    } catch (e) {}
+  };
+
+  $("tSaveConfig").onclick = async () => {
+    if (!currentSlug) return;
+    const payload = {
+      work_width: n("tWorkWidth"), detection_blur: n("tDetectionBlur"), rotation_search: $("tRotation").value, ecc_datum: $("tEcc").value,
+      diff_representation: $("tDiffRep").value, pca_representation: $("tPcaRep").value, decision: $("tDecision").value,
+      diff_blur: n("tDiffBlur"), diff_z_threshold: n("tDiffZ"), diff_min_area_px: n("tDiffArea"),
+      geometry_pos_tol_px: n("tGeoPos"), geometry_dia_tol_ratio: n("tGeoDia") / 100,
+      edge_tol_px: n("tEdgeTol"), edge_rough_px: n("tEdgeRough"), edge_band_tol: n("tEdgeBand"),
+      pca_margin: n("tPcaMargin"), pca_residual_threshold: n("tPcaResidual"),
+      geometry_standalone: n("tGeoStandalone"), edge_standalone: n("tEdgeStandalone"), pca_standalone: n("tPcaStandalone"),
+      save_to_config: true
+    };
+    try {
+      const r = await api(`api/models/${encodeURIComponent(currentSlug)}/tuning`, "POST", payload);
+      $("tSaveNote").textContent = r.config_saved
+        ? "Saved to config.json and applied live — no webpage restart required."
+        : "Applied live, but config.json could not be written (check the config path/permissions).";
+      await loadTuning(currentSlug);
+      lastModelsKey = "";
+    } catch (e) {}
+  };
+
+  $("tConfigReload").onclick = async () => {
+    if (!currentSlug) return;
+    try {
+      const r = await api(`api/models/${encodeURIComponent(currentSlug)}/tuning/config-reload`, "POST");
+      $("tSaveNote").textContent = r.rebuilt
+        ? "config.json reloaded and the learned recipe was rebuilt live."
+        : "config.json reloaded and applied live — no webpage restart required.";
       await loadTuning(currentSlug);
       lastModelsKey = "";
     } catch (e) {}
