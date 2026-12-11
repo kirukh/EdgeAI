@@ -1,6 +1,6 @@
 {
   "camera": {
-    "source": "usb",
+    "source": "usb:0",
     "width": 1280,
     "height": 720,
     "fps": 30,
