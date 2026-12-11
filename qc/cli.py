@@ -251,7 +251,8 @@ def cmd_evaluate(args: argparse.Namespace) -> None:
                 title = f"Part {pt}, {'front light' if light == 'front' else 'backlight'}"
                 print(f"\n== {title} ==")
                 train, test = E.synthetic_sets(
-                    pt, light, n_good=args.n_good, n_per_defect=args.n_defect, seed=args.seed, any_angle=args.any_angle
+                    pt, light, n_good=args.n_good, n_per_defect=args.n_defect, seed=args.seed, any_angle=args.any_angle,
+                    motion_blur_px=args.motion_blur, defocus_sigma=args.defocus, glare_strength=args.glare
                 )
                 rows = E.evaluate(train, test, grid, cfg.localization)
                 md_parts.append(E.to_markdown(rows, title))
@@ -378,6 +379,9 @@ def main(argv: list[str] | None = None) -> int:
     e.add_argument("--lightings", default="front,back")
     e.add_argument("--part-types", default="A,B", help="comma-separated, from A,B,C,D")
     e.add_argument("--any-angle", action="store_true", help="parts in any rotation (0–360°)")
+    e.add_argument("--motion-blur", type=int, default=0, help="synthetic horizontal motion blur kernel in px (0 = off)")
+    e.add_argument("--defocus", type=float, default=0.0, help="synthetic Gaussian defocus sigma in px (0 = off)")
+    e.add_argument("--glare", type=float, default=0.0, help="synthetic specular highlight strength (0 = off)")
     e.add_argument("--n-good", type=int, default=40)
     e.add_argument("--n-defect", type=int, default=10)
     e.add_argument("--seed", type=int, default=0)
