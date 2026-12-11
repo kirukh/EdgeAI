@@ -63,3 +63,14 @@ Defaults are unchanged, so existing simulator behaviour is preserved. The CI opt
 ## Important limitation
 
 CI can validate code and synthetic regressions. It cannot prove real manufacturing performance. Real parts with real scratches, burrs, machining marks, tolerances, reflections and borderline defects remain the decisive test.
+
+
+### IMG-004 – Scharr representation
+- Added a Scharr gradient-magnitude representation alongside the existing Sobel representation.
+- Added it to the systematic diff/PCA representation sweep.
+- It is experimental; no production default was changed.
+
+### UX-001 – Image-quality traceability
+- Inspection CSV logs now include contrast, background level, aligned part area, sharpness and clipped-pixel percentage.
+- These metrics were already calculated internally; the branch now preserves them in the inspection log and exposes them in result dictionaries.
+- This is intended to make later false alarms/missed defects diagnosable instead of treating every error as an algorithm problem.
