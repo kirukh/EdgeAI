@@ -44,6 +44,17 @@ def default_grid(base: MethodConfig) -> list[tuple[str, MethodConfig]]:
     grid = [("geometry", replace(base, methods=["geometry"])), ("edge", replace(base, methods=["edge"]))]
     for r in ["norm", "gray", "clahe", "edges", "canny", "binary", "lab_ab", "hsv_s"]:
         grid.append((f"diff[{r}]", replace(base, methods=["diff"], diff_representation=r)))
+
+    # Controlled blur sweep for the reference-difference method. This is evaluation-only;
+    # the production default remains unchanged in MethodConfig. Small defects can disappear
+    # when the diff map is blurred too strongly.
+    for blur in [1, 3, 5, 7]:
+        grid.append(
+            (
+                f"diff[norm,blur={blur}]",
+                replace(base, methods=["diff"], diff_representation="norm", diff_blur=blur),
+            )
+        )
     for r in ["norm", "edges", "canny", "binary"]:
         grid.append((f"pca[{r}]", replace(base, methods=["pca"], pca_representation=r)))
     grid.append(("geometry + diff[norm]", replace(base, methods=["geometry", "diff"], diff_representation="norm")))
