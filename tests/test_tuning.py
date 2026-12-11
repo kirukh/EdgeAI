@@ -12,7 +12,20 @@ def test_tuning_payload_contains_per_part_recipe():
     p = _payload(m)
     assert p["localization"]["work_width"] == 640
     assert p["method"]["diff_blur"] == 5
-    assert "scharr" in {"norm", "gray", "clahe", "edges", "scharr", "canny", "binary", "adaptive", "lab_l", "lab_ab", "hsv_s", "hsv_v"}
+    assert "scharr" in {
+        "norm",
+        "gray",
+        "clahe",
+        "edges",
+        "scharr",
+        "canny",
+        "binary",
+        "adaptive",
+        "lab_l",
+        "lab_ab",
+        "hsv_s",
+        "hsv_v",
+    }
 
 
 def test_runtime_tuning_changes_without_rebuild():
