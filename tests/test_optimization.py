@@ -12,9 +12,7 @@ from qc.synthetic import compose, make_part, random_pose
 
 def _sample() -> np.ndarray:
     rng = np.random.default_rng(123)
-    return compose(
-        make_part("A", None, rng), random_pose(rng), "front", frame_size=(640, 480), rng=rng
-    )
+    return compose(make_part("A", None, rng), random_pose(rng), "front", frame_size=(640, 480), rng=rng)
 
 
 def test_scharr_representation_is_finite() -> None:
@@ -25,9 +23,7 @@ def test_scharr_representation_is_finite() -> None:
     cfg = LocalizationConfig()
     det = detect_part(to_gray(work), cfg)
     assert det is not None and det.complete
-    aligned = align_part(
-        work, det, cfg, default_canvas(det, cfg.canvas_margin_ratio)
-    )
+    aligned = align_part(work, det, cfg, default_canvas(det, cfg.canvas_margin_ratio))
     out = compute(aligned, "scharr")
     assert out.dtype == np.float32
     assert out.shape == aligned.norm.shape
