@@ -27,6 +27,9 @@ jobs:
         run: |
           mkdir -p artifacts
           qc evaluate --synthetic             --lightings front,back             --part-types A,B,C,D             --n-good 25             --n-defect 10             --seed 42             --md artifacts/synthetic.md             --csv artifacts/synthetic.csv
+      - name: Synthetic degraded-camera evaluation
+        run: |
+          qc evaluate --synthetic --lightings front --part-types A,B,C,D --n-good 20 --n-defect 8 --seed 43 --motion-blur 5 --defocus 0.8 --glare 0.8 --md artifacts/degraded-camera.md --csv artifacts/degraded-camera.csv
       - name: Resolution benchmarks
         run: |
           for w in 640 800 960; do
