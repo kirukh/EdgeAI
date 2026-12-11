@@ -95,3 +95,7 @@ The Tuning Lab now separates three actions:
 - **Reload config.json live** — reads the current file again and applies the selected part recipe to the running model. This is useful when config.json was edited manually.
 
 The model metadata remains the runtime source of truth. config.json is an explicit portable/operator configuration mirror, so an experiment can be copied or reviewed without changing the active model accidentally. Working resolution still requires a fresh teach-in.
+
+### Camera FPS control
+
+The Tuning Lab also exposes the camera target FPS. The live preview already shows the measured incoming frame rate; the Tuning Lab shows measured FPS together with the configured target. The target can be changed live (1–60 FPS) without restarting the web page. On supported sources the camera is reconfigured in place; the setting can optionally be persisted to `config.json`. Camera FPS changes are intentionally blocked while inspection/teach-in is active and should be tested against exposure time, motion blur, lighting and Raspberry Pi CPU load.
