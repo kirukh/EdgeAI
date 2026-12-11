@@ -196,16 +196,46 @@ def synthetic_sets(
 
     rng = np.random.default_rng(seed)
     train = [
-        S.compose(S.make_part(part_type, None, rng), S.random_pose(rng, any_angle=any_angle), lighting, rng=rng, motion_blur_px=motion_blur_px, defocus_sigma=defocus_sigma, glare_strength=glare_strength)
+        S.compose(
+            S.make_part(part_type, None, rng),
+            S.random_pose(rng, any_angle=any_angle),
+            lighting,
+            rng=rng,
+            motion_blur_px=motion_blur_px,
+            defocus_sigma=defocus_sigma,
+            glare_strength=glare_strength,
+        )
         for _ in range(n_train)
     ]
     test = [
-        (S.compose(S.make_part(part_type, None, rng), S.random_pose(rng, any_angle=any_angle), lighting, rng=rng), "ok")
+        (
+            S.compose(
+                S.make_part(part_type, None, rng),
+                S.random_pose(rng, any_angle=any_angle),
+                lighting,
+                rng=rng,
+                motion_blur_px=motion_blur_px,
+                defocus_sigma=defocus_sigma,
+                glare_strength=glare_strength,
+            ),
+            "ok",
+        )
         for _ in range(n_good)
     ]
     for d in S.DEFECTS:
         test += [
-            (S.compose(S.make_part(part_type, d, rng), S.random_pose(rng, any_angle=any_angle), lighting, rng=rng, motion_blur_px=motion_blur_px, defocus_sigma=defocus_sigma, glare_strength=glare_strength), d)
+            (
+                S.compose(
+                    S.make_part(part_type, d, rng),
+                    S.random_pose(rng, any_angle=any_angle),
+                    lighting,
+                    rng=rng,
+                    motion_blur_px=motion_blur_px,
+                    defocus_sigma=defocus_sigma,
+                    glare_strength=glare_strength,
+                ),
+                d,
+            )
             for _ in range(n_per_defect)
         ]
     return train, test
