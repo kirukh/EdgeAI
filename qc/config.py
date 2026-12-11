@@ -314,7 +314,7 @@ class AppConfig:
     autosetup: AutoSetupConfig = field(default_factory=AutoSetupConfig)
     lcd: LCDConfig = field(default_factory=LCDConfig)
     target_reference_count: int = 15
-    # Sections of older versions that were found in the file and ignored (logged at start-up)
+    # Optional per-part tuning recipes mirrored from the browser Tuning Lab.\n    # Model metadata remains the runtime source of truth; this makes recipes portable.\n    tuning_profiles: dict[str, dict[str, Any]] = field(default_factory=dict)\n    # Sections of older versions that were found in the file and ignored (logged at start-up)
     ignored: list[str] = field(default_factory=list, repr=False)
     # File the configuration was loaded from – settings changed in the UI are written back there
     path: str = field(default="", repr=False)
