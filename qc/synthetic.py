@@ -468,12 +468,28 @@ def generate_dataset(
     for i in range(n_train):
         cv2.imwrite(
             str(out / "train" / f"good_{i:03d}.png"),
-            compose(make_part(part_type, None, rng), random_pose(rng, any_angle=any_angle), lighting, rng=rng, motion_blur_px=motion_blur_px, defocus_sigma=defocus_sigma, glare_strength=glare_strength),
+            compose(
+                make_part(part_type, None, rng),
+                random_pose(rng, any_angle=any_angle),
+                lighting,
+                rng=rng,
+                motion_blur_px=motion_blur_px,
+                defocus_sigma=defocus_sigma,
+                glare_strength=glare_strength,
+            ),
         )
     for i in range(n_test_good):
         cv2.imwrite(
             str(out / "test" / "ok" / f"good_{i:03d}.png"),
-            compose(make_part(part_type, None, rng), random_pose(rng, any_angle=any_angle), lighting, rng=rng),
+            compose(
+                make_part(part_type, None, rng),
+                random_pose(rng, any_angle=any_angle),
+                lighting,
+                rng=rng,
+                motion_blur_px=motion_blur_px,
+                defocus_sigma=defocus_sigma,
+                glare_strength=glare_strength,
+            ),
         )
     for d in DEFECTS:
         (out / "test" / "nok" / d).mkdir(parents=True, exist_ok=True)
