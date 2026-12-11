@@ -21,7 +21,7 @@ from flask.typing import ResponseReturnValue
 
 from ..model import TrainingError
 from ..system import QCSystem
-from . import operator_api, setup_api
+from . import operator_api, setup_api, tuning_api
 from .auth import SetupAuth
 
 STATIC = Path(__file__).parent / "static"
@@ -43,6 +43,7 @@ def create_app(system: QCSystem) -> Flask:
     app.extensions["qc_auth"] = auth
     app.register_blueprint(operator_api.bp)
     app.register_blueprint(setup_api.bp)
+    app.register_blueprint(tuning_api.bp)
 
     @app.before_request
     def _check_request() -> ResponseReturnValue | None:
