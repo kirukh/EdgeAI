@@ -111,6 +111,7 @@ class QCSystem:
         self._frame_seq = 0
         self._frame_cv = threading.Condition()
         self._stop = threading.Event()
+        self._camera_paused = threading.Event()
         self._manual = threading.Event()
         self._threads: list[threading.Thread] = []
         self._jobs: queue.Queue[tuple[list[np.ndarray], bool]] = queue.Queue(maxsize=QUEUE_PARTS)
@@ -231,6 +232,9 @@ class QCSystem:
     def _camera_loop(self) -> None:
         t_fps, n, last_preview = time.time(), 0, 0.0
         while not self._stop.is_set():
+            if self._camera_paused.is_set():
+                time.sleep(0.01)
+                continue
             frame = self._read()
             if frame is None:
                 time.sleep(0.05)
@@ -480,14 +484,17 @@ class QCSystem:
         """Re-open the physical camera from the current config without restarting the web server."""
         with self.lock:
             self._require_idle()
+            self._camera_paused.set()
             old = self.camera
-            old.close()
             try:
+                old.close()
                 camera = open_camera(self.cfg.camera)
             except Exception:
+                self._camera_paused.clear()
                 self.log("error", "Camera restart failed; the previous camera was closed.")
                 raise
             self.camera = camera
+            self._camera_paused.clear()
             self.cam = CameraSetup(
                 camera, self.cfg, self.trigger, self.log, self._wait_frames, lambda: self.last_raw
             )
