@@ -101,8 +101,8 @@ def camera_fps() -> ResponseReturnValue:
     except (TypeError, ValueError):
         raise ValueError("FPS must be a number.") from None
     save = bool(d.get("save_to_config"))
-    system().set_fps(fps, save)
-    return ok(fps=fps, saved=save)
+    result = system().set_fps(fps, save)
+    return ok(fps=fps, **result)
 
 
 @bp.post("/trigger-mode")
