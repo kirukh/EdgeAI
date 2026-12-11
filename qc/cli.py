@@ -229,8 +229,17 @@ def cmd_generate(args: argparse.Namespace) -> None:
     from .synthetic import generate_dataset
 
     out = generate_dataset(
-        args.out, args.part_type, args.lighting, args.n_train, args.n_good, args.n_defect, args.seed, args.any_angle,
-        args.motion_blur, args.defocus, args.glare
+        args.out,
+        args.part_type,
+        args.lighting,
+        args.n_train,
+        args.n_good,
+        args.n_defect,
+        args.seed,
+        args.any_angle,
+        args.motion_blur,
+        args.defocus,
+        args.glare,
     )
     print(f"Dataset created: {out}")
 
@@ -251,8 +260,15 @@ def cmd_evaluate(args: argparse.Namespace) -> None:
                 title = f"Part {pt}, {'front light' if light == 'front' else 'backlight'}"
                 print(f"\n== {title} ==")
                 train, test = E.synthetic_sets(
-                    pt, light, n_good=args.n_good, n_per_defect=args.n_defect, seed=args.seed, any_angle=args.any_angle,
-                    motion_blur_px=args.motion_blur, defocus_sigma=args.defocus, glare_strength=args.glare
+                    pt,
+                    light,
+                    n_good=args.n_good,
+                    n_per_defect=args.n_defect,
+                    seed=args.seed,
+                    any_angle=args.any_angle,
+                    motion_blur_px=args.motion_blur,
+                    defocus_sigma=args.defocus,
+                    glare_strength=args.glare,
                 )
                 rows = E.evaluate(train, test, grid, cfg.localization)
                 md_parts.append(E.to_markdown(rows, title))
