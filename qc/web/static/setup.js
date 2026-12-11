@@ -346,6 +346,7 @@ $("simRate").onchange = (e) => api("api/sim", "POST", { defect_rate: +e.target.v
           <option value="auto">Auto</option><option value="outline">Outline</option><option value="all">All pixels</option>
         </select></label>
       </div>
+      <div class="row" style="margin-top:12px"><button class="primary" id="tApplyImage">Apply image/localization live</button><button id="tSaveImage">💾 Save image/localization</button></div><p class="hint" id="tImageNote"></p>
     </section>
 
     <section class="card">
@@ -357,6 +358,7 @@ $("simRate").onchange = (e) => api("api/sim", "POST", { defect_rate: +e.target.v
         <label>Decision rule <select id="tDecision"><option value="fusion">Fusion — require agreement unless a method is clearly decisive</option>
           <option value="or">OR — any method at threshold makes NOK</option></select></label>
       </div>
+      <div class="row" style="margin-top:12px"><button class="primary" id="tApplyRep">Apply representations live</button><button id="tSaveRep">💾 Save representations</button></div><p class="hint" id="tRepNote"></p>
     </section>
 
     <section class="card">
@@ -366,6 +368,7 @@ $("simRate").onchange = (e) => api("api/sim", "POST", { defect_rate: +e.target.v
         <label>Diff z threshold <input type="number" id="tDiffZ" min="0.5" max="50" step="0.1"></label>
         <label>Minimum defect area (px) <input type="number" id="tDiffArea" min="1" max="10000" step="1"></label>
       </div>
+      <div class="row" style="margin-top:12px"><button class="primary" id="tApplyDiff">Apply Diff live</button><button id="tSaveDiff">💾 Save Diff</button></div><p class="hint" id="tDiffNote"></p>
     </section>
 
     <section class="card">
@@ -379,6 +382,7 @@ $("simRate").onchange = (e) => api("api/sim", "POST", { defect_rate: +e.target.v
         <label>PCA margin <input type="number" id="tPcaMargin" min="0.1" max="10" step="0.05"></label>
         <label>PCA residual threshold <input type="number" id="tPcaResidual" min="0.001" max="2" step="0.01"></label>
       </div>
+      <div class="row" style="margin-top:12px"><button class="primary" id="tApplyGEP">Apply Geometry/Edge/PCA live</button><button id="tSaveGEP">💾 Save Geometry/Edge/PCA</button></div><p class="hint" id="tGEPNote"></p>
     </section>
 
     <section class="card">
@@ -389,8 +393,8 @@ $("simRate").onchange = (e) => api("api/sim", "POST", { defect_rate: +e.target.v
         <label>Edge <input type="number" id="tEdgeStandalone" min="1" max="5" step="0.05"></label>
         <label>PCA <input type="number" id="tPcaStandalone" min="1" max="8" step="0.05"></label>
       </div>
-      <div class="row" style="margin-top:12px">
-        <button class="primary" id="tSave">Apply live</button>
+      <div class="row" style="margin-top:12px"><button class="primary" id="tApplyStandalone">Apply stand-alone live</button><button id="tSaveStandalone">💾 Save stand-alone levels</button></div><p class="hint" id="tStandaloneNote"></p>
+      <div class="row" style="margin-top:12px"><button class="primary" id="tSave">Apply all sections live</button>
         <button id="tSaveConfig">💾 Save to config.json</button>
         <button id="tReload">Reload</button>
         <button id="tConfigReload">↻ Reload config.json live</button>
@@ -478,6 +482,26 @@ $("simRate").onchange = (e) => api("api/sim", "POST", { defect_rate: +e.target.v
   };
 
   $("tModel").onchange = () => loadTuning($("tModel").value);
+
+  function sectionPayload(section) {
+    const all = {work_width:n("tWorkWidth"),detection_blur:n("tDetectionBlur"),rotation_search:$("tRotation").value,ecc_datum:$("tEcc").value,diff_representation:$("tDiffRep").value,pca_representation:$("tPcaRep").value,decision:$("tDecision").value,diff_blur:n("tDiffBlur"),diff_z_threshold:n("tDiffZ"),diff_min_area_px:n("tDiffArea"),geometry_pos_tol_px:n("tGeoPos"),geometry_dia_tol_ratio:n("tGeoDia")/100,edge_tol_px:n("tEdgeTol"),edge_rough_px:n("tEdgeRough"),edge_band_tol:n("tEdgeBand"),pca_margin:n("tPcaMargin"),pca_residual_threshold:n("tPcaResidual"),geometry_standalone:n("tGeoStandalone"),edge_standalone:n("tEdgeStandalone"),pca_standalone:n("tPcaStandalone")};
+    const groups={image:["work_width","detection_blur","rotation_search","ecc_datum"],rep:["diff_representation","pca_representation","decision"],diff:["diff_blur","diff_z_threshold","diff_min_area_px"],gep:["geometry_pos_tol_px","geometry_dia_tol_ratio","edge_tol_px","edge_rough_px","edge_band_tol","pca_margin","pca_residual_threshold"],standalone:["geometry_standalone","edge_standalone","pca_standalone"],all:Object.keys(all)};
+    return Object.fromEntries(groups[section].map(k=>[k,all[k]]));
+  }
+  async function applySection(section, save) {
+    if (!currentSlug) return;
+    try {
+      const r=await api("api/models/"+encodeURIComponent(currentSlug)+"/tuning","POST",Object.assign({},sectionPayload(section),{save_to_config:!!save}));
+      const id={image:"tImageNote",rep:"tRepNote",diff:"tDiffNote",gep:"tGEPNote",standalone:"tStandaloneNote",all:"tSaveNote"}[section];
+      $(id).textContent=(r.rebuilt?"Rezept neu aufgebaut – ":"")+(save?"gespeichert und live angewendet.":"live angewendet.");
+      await loadTuning(currentSlug); lastModelsKey="";
+    } catch(e) {}
+  }
+  $("tApplyImage").onclick=()=>applySection("image",false); $("tSaveImage").onclick=()=>applySection("image",true);
+  $("tApplyRep").onclick=()=>applySection("rep",false); $("tSaveRep").onclick=()=>applySection("rep",true);
+  $("tApplyDiff").onclick=()=>applySection("diff",false); $("tSaveDiff").onclick=()=>applySection("diff",true);
+  $("tApplyGEP").onclick=()=>applySection("gep",false); $("tSaveGEP").onclick=()=>applySection("gep",true);
+  $("tApplyStandalone").onclick=()=>applySection("standalone",false); $("tSaveStandalone").onclick=()=>applySection("standalone",true);
   $("tApplyFps").onclick = async () => { const fps = n("tCameraFps"); try { await api("api/camera-fps", "POST", { fps }); $("tFpsNote").textContent = "Camera target changed to " + fps + " fps and is active live."; } catch (e) {} };
 
   $("tSaveFps").onclick = async () => { const fps = n("tCameraFps"); try { const r = await api("api/camera-fps", "POST", { fps, save_to_config: true }); $("tFpsNote").textContent = r.saved ? "Camera target " + fps + " fps applied live and saved to config.json." : "Camera target " + fps + " fps applied live, but config.json could not be saved."; } catch (e) {} };
