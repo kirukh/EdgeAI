@@ -49,8 +49,18 @@ LOC_FIELDS = {"detection_blur", "rotation_search", "ecc_datum"}
 BLOCKED_FIELDS = {"work_width"}
 
 REPRESENTATIONS = (
-    "norm", "gray", "clahe", "edges", "scharr", "canny",
-    "binary", "adaptive", "lab_l", "lab_ab", "hsv_s", "hsv_v",
+    "norm",
+    "gray",
+    "clahe",
+    "edges",
+    "scharr",
+    "canny",
+    "binary",
+    "adaptive",
+    "lab_l",
+    "lab_ab",
+    "hsv_s",
+    "hsv_v",
 )
 
 
