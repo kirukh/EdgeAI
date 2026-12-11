@@ -42,7 +42,7 @@ class EvalRow:
 def default_grid(base: MethodConfig) -> list[tuple[str, MethodConfig]]:
     """Configurations compared by ``qc evaluate``: each method with several representations, plus combinations."""
     grid = [("geometry", replace(base, methods=["geometry"])), ("edge", replace(base, methods=["edge"]))]
-    for r in ["norm", "gray", "clahe", "edges", "canny", "binary", "lab_ab", "hsv_s"]:
+    for r in ["norm", "gray", "clahe", "edges", "scharr", "canny", "binary", "lab_ab", "hsv_s"]:
         grid.append((f"diff[{r}]", replace(base, methods=["diff"], diff_representation=r)))
 
     # Controlled blur sweep for the reference-difference method. This is evaluation-only;
@@ -55,7 +55,7 @@ def default_grid(base: MethodConfig) -> list[tuple[str, MethodConfig]]:
                 replace(base, methods=["diff"], diff_representation="norm", diff_blur=blur),
             )
         )
-    for r in ["norm", "edges", "canny", "binary"]:
+    for r in ["norm", "edges", "scharr", "canny", "binary"]:
         grid.append((f"pca[{r}]", replace(base, methods=["pca"], pca_representation=r)))
     grid.append(("geometry + diff[norm]", replace(base, methods=["geometry", "diff"], diff_representation="norm")))
     grid.append(
