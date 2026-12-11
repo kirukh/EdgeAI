@@ -84,3 +84,14 @@ CI can validate code and synthetic regressions. It cannot prove real manufacturi
 - Added experiment snapshots with TP/TN/FP/FN, runtime and operator comments so real-part tuning can be compared quantitatively.
 - The model folder remains the source of truth for the recipe, so per-part settings survive restart and model selection.
 - The structure follows the industrial concept of part-specific recipes/variants rather than one global threshold set.
+
+
+### Live configuration workflow
+
+The Tuning Lab now separates three actions:
+
+- **Apply live** — applies the selected recipe immediately to the running model; no web-page or process restart.
+- **Save to config.json** — applies the recipe live and mirrors the complete per-part recipe into the tuning_profiles section of config.json.
+- **Reload config.json live** — reads the current file again and applies the selected part recipe to the running model. This is useful when config.json was edited manually.
+
+The model metadata remains the runtime source of truth. config.json is an explicit portable/operator configuration mirror, so an experiment can be copied or reviewed without changing the active model accidentally. Working resolution still requires a fresh teach-in.
