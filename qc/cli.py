@@ -68,6 +68,10 @@ def _cfg(args: argparse.Namespace) -> AppConfig:
         cfg.method.diff_representation = args.diff_rep
     if getattr(args, "pca_rep", None):
         cfg.method.pca_representation = args.pca_rep
+    if getattr(args, "work_width", None):
+        cfg.localization.work_width = int(args.work_width)
+    if getattr(args, "detection_blur", None) is not None:
+        cfg.localization.detection_blur = int(args.detection_blur)
     if getattr(args, "lighting", None) and hasattr(cfg.camera, "sim_lighting"):
         cfg.camera.sim_lighting = args.lighting
     return cfg
@@ -314,6 +318,8 @@ def main(argv: list[str] | None = None) -> int:
         sp.add_argument("--methods", help="e.g. geometry,edge,diff,pca")
         sp.add_argument("--diff-rep", help="image representation for the reference comparison")
         sp.add_argument("--pca-rep", help="image representation for the ML anomaly detection")
+        sp.add_argument("--work-width", type=int, choices=[640, 800, 960, 1280], help="inspection working width; higher preserves more detail but costs CPU/RAM")
+        sp.add_argument("--detection-blur", type=int, choices=[0, 3, 5, 7, 9], help="localization Gaussian kernel; 0 disables pre-blur")
 
     w = sub.add_parser("web", help="start the web UI")
     w.add_argument("--camera", help="sim | pi | usb:0 | folder:<path>")
