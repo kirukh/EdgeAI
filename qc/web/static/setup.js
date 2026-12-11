@@ -421,7 +421,7 @@ $("simRate").onchange = (e) => api("api/sim", "POST", { defect_rate: +e.target.v
     currentSlug = slug;
     const d = await api(`api/models/${encodeURIComponent(slug)}/tuning`);
     const t = d.tuning, l = t.localization, m = t.method;
-    setVal("tWorkWidth", l.work_width); setVal("tDetectionBlur", l.detection_blur);
+    setVal("tCameraFps", status?.camera_fps_target ?? 20); setVal("tWorkWidth", l.work_width); setVal("tDetectionBlur", l.detection_blur);
     setVal("tRotation", l.rotation_search); setVal("tEcc", l.ecc_datum);
     setVal("tDiffRep", m.diff_representation); setVal("tPcaRep", m.pca_representation); setVal("tDecision", m.decision);
     setVal("tDiffBlur", m.diff_blur); setVal("tDiffZ", m.diff_z_threshold); setVal("tDiffArea", m.diff_min_area_px);
@@ -464,6 +464,10 @@ $("simRate").onchange = (e) => api("api/sim", "POST", { defect_rate: +e.target.v
   };
 
   $("tModel").onchange = () => loadTuning($("tModel").value);
+  $("tApplyFps").onclick = async () => { const fps = n("tCameraFps"); try { await api("api/camera-fps", "POST", { fps }); $("tFpsNote").textContent = "Camera target changed to " + fps + " fps and is active live."; } catch (e) {} };
+
+  $("tSaveFps").onclick = async () => { const fps = n("tCameraFps"); try { const r = await api("api/camera-fps", "POST", { fps, save_to_config: true }); $("tFpsNote").textContent = r.saved ? "Camera target " + fps + " fps applied live and saved to config.json." : "Camera target " + fps + " fps applied live, but config.json could not be saved."; } catch (e) {} };
+
 
   $("tSave").onclick = async () => {
     if (!currentSlug) return;
@@ -536,6 +540,8 @@ $("simRate").onchange = (e) => api("api/sim", "POST", { defect_rate: +e.target.v
   };
 
   // Make the dynamic tab participate in the initial localStorage tab selection.
+  setInterval(() => { const measured = status?.fps; const target = status?.camera_fps_target; $("tFpsStatus").textContent = measured == null ? "Measured: – fps" : "Measured: " + Number(measured).toFixed(1) + " fps · target " + Number(target ?? 0).toFixed(1); }, 500);
+
   const initial = (() => { try { return localStorage.getItem("qc-tab"); } catch (e) { return null; } })();
   if (initial === "tuning") tab.click();
 })();
