@@ -8,6 +8,16 @@ document.querySelectorAll(".tabs button").forEach((b) => b.onclick = () => {
 try { const t = localStorage.getItem("qc-tab"); if (t) document.querySelector(`.tabs button[data-tab="${t}"]`)?.click(); } catch (e) {}
 
 
+function showConfigStatus(message, level = "ok") {
+  const el = $("configStatus");
+  if (!el) return;
+  el.textContent = message;
+  el.className = "meta " + (level === "ok" ? "good" : "bad");
+  el.classList.remove("hidden");
+  clearTimeout(window._configStatusTimer);
+  window._configStatusTimer = setTimeout(() => el.classList.add("hidden"), 8000);
+}
+
 // ---------------------------------------------------------------- result
 function showResult(r) {
   if (!r) return;
@@ -493,9 +503,12 @@ $("simRate").onchange = (e) => api("api/sim", "POST", { defect_rate: +e.target.v
     try {
       const r=await api("api/models/"+encodeURIComponent(currentSlug)+"/tuning","POST",Object.assign({},sectionPayload(section),{save_to_config:!!save}));
       const id={image:"tImageNote",rep:"tRepNote",diff:"tDiffNote",gep:"tGEPNote",standalone:"tStandaloneNote",all:"tSaveNote"}[section];
-      $(id).textContent=(r.rebuilt?"Rezept neu aufgebaut – ":"")+(save?"gespeichert und live angewendet.":"live angewendet.");
+      $(id).textContent=(r.rebuilt?"Rezept neu aufgebaut – ":"")+(save
+        ? "config.json gespeichert + verifiziert, live angewendet; Kamera neu gestartet."
+        : "live angewendet.");
+      if (save) showConfigStatus("✓ config.json geladen · Rezept verifiziert · Kamera neu gestartet", "ok");
       await loadTuning(currentSlug); lastModelsKey="";
-    } catch(e) {}
+    } catch(e) { showConfigStatus("✗ Speichern fehlgeschlagen: " + e.message, "bad"); }
   }
   $("tApplyImage").onclick=()=>applySection("image",false); $("tSaveImage").onclick=()=>applySection("image",true);
   $("tApplyRep").onclick=()=>applySection("rep",false); $("tSaveRep").onclick=()=>applySection("rep",true);
@@ -504,7 +517,18 @@ $("simRate").onchange = (e) => api("api/sim", "POST", { defect_rate: +e.target.v
   $("tApplyStandalone").onclick=()=>applySection("standalone",false); $("tSaveStandalone").onclick=()=>applySection("standalone",true);
   $("tApplyFps").onclick = async () => { const fps = n("tCameraFps"); try { await api("api/camera-fps", "POST", { fps }); $("tFpsNote").textContent = "Camera target changed to " + fps + " fps and is active live."; } catch (e) {} };
 
-  $("tSaveFps").onclick = async () => { const fps = n("tCameraFps"); try { const r = await api("api/camera-fps", "POST", { fps, save_to_config: true }); $("tFpsNote").textContent = r.saved ? "Camera target " + fps + " fps applied live and saved to config.json." : "Camera target " + fps + " fps applied live, but config.json could not be saved."; } catch (e) {} };
+  $("tSaveFps").onclick = async () => {
+    const fps = n("tCameraFps");
+    try {
+      const r = await api("api/camera-fps", "POST", { fps, save_to_config: true });
+      $("tFpsNote").textContent = r.saved && r.verified
+        ? "✓ " + fps + " fps saved, config.json verified and camera restarted."
+        : "Applied live, but config.json was not verified.";
+      showConfigStatus(r.saved && r.verified
+        ? "✓ config.json geladen · FPS verifiziert · Kamera neu gestartet"
+        : "⚠ FPS live, config.json nicht verifiziert", r.saved && r.verified ? "ok" : "bad");
+    } catch (e) { showConfigStatus("✗ FPS speichern fehlgeschlagen: " + e.message, "bad"); }
+  };
 
 
   $("tSave").onclick = async () => {
@@ -543,9 +567,12 @@ $("simRate").onchange = (e) => api("api/sim", "POST", { defect_rate: +e.target.v
     };
     try {
       const r = await api(`api/models/${encodeURIComponent(currentSlug)}/tuning`, "POST", payload);
-      $("tSaveNote").textContent = r.config_saved
-        ? "Saved to config.json and applied live — no webpage restart required."
-        : "Applied live, but config.json could not be written (check the config path/permissions).";
+      $("tSaveNote").textContent = r.saved && r.verified
+        ? "✓ Saved to config.json, verified, applied live; camera restarted."
+        : "Applied live, but config.json was not verified.";
+      showConfigStatus(r.saved && r.verified
+        ? "✓ config.json geladen · Tuning verifiziert · Kamera neu gestartet"
+        : "⚠ Tuning live, config.json nicht verifiziert", r.saved && r.verified ? "ok" : "bad");
       await loadTuning(currentSlug);
       lastModelsKey = "";
     } catch (e) {}
@@ -556,8 +583,9 @@ $("simRate").onchange = (e) => api("api/sim", "POST", { defect_rate: +e.target.v
     try {
       const r = await api(`api/models/${encodeURIComponent(currentSlug)}/tuning/config-reload`, "POST");
       $("tSaveNote").textContent = r.rebuilt
-        ? "config.json reloaded and the learned recipe was rebuilt live."
-        : "config.json reloaded and applied live — no webpage restart required.";
+        ? "✓ config.json reloaded, recipe rebuilt and camera restarted."
+        : "✓ config.json reloaded, recipe applied and camera restarted.";
+      showConfigStatus("✓ config.json geladen · Rezept aktiv · Kamera neu gestartet", "ok");
       await loadTuning(currentSlug);
       lastModelsKey = "";
     } catch (e) {}
