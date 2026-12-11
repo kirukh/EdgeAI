@@ -478,6 +478,14 @@ def generate_dataset(
     for d in DEFECTS:
         (out / "test" / "nok" / d).mkdir(parents=True, exist_ok=True)
         for i in range(n_per_defect):
-            img = compose(make_part(part_type, d, rng), random_pose(rng, any_angle=any_angle), lighting, rng=rng, motion_blur_px=motion_blur_px, defocus_sigma=defocus_sigma, glare_strength=glare_strength)
+            img = compose(
+                make_part(part_type, d, rng),
+                random_pose(rng, any_angle=any_angle),
+                lighting,
+                rng=rng,
+                motion_blur_px=motion_blur_px,
+                defocus_sigma=defocus_sigma,
+                glare_strength=glare_strength,
+            )
             cv2.imwrite(str(out / "test" / "nok" / d / f"{d}_{i:03d}.png"), img)
     return out
