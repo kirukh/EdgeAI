@@ -75,6 +75,10 @@ class LocalizationConfig:
     # An object inside the image counts as a part only if it differs this much (grey levels) from its
     # surroundings – patches of belt texture or noise on an empty belt do not
     min_part_contrast: float = 25.0
+    # Blur used only for fast part localization. Keep this separate from inspection
+    # representations so small surface defects are never blurred away before they are measured.
+    # 0 = no blur; odd values >= 3 are Gaussian kernel sizes.
+    detection_blur: int = 5
     border_margin_px: int = 4  # part must not touch the image border
     canvas_margin_ratio: float = 0.12  # margin around the aligned part
     use_ecc_refine: bool = True  # sub-pixel fine alignment via ECC
