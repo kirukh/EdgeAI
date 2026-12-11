@@ -1,0 +1,65 @@
+# EdgeAI Optimization Lab
+
+Branch: `claude/edgeai-optimization-2026-12-11`
+
+This branch is a sandbox for aggressive but evidence-driven improvement of the inspection prototype. The production branch is not modified.
+
+## Engineering principles
+
+1. Image formation comes before algorithm complexity. Field of view, resolution, optics, focus, exposure and lighting determine how much defect information exists in the pixels.
+2. Do not replace lost information with interpolation. Higher working resolution is useful only while the camera/optics contain the detail.
+3. One controlled variable per experiment whenever practical.
+4. Compare false alarms, missed defects, per-defect recall and runtime. A prettier heatmap is not evidence of a better inspection.
+5. Keep the final test set separate from tuning data when real labelled parts become available.
+6. Preserve the complementary methods: geometry, edge, difference and PCA.
+7. Reject changes that improve synthetic accuracy but create worse behaviour under realistic blur, glare, lighting or alignment variation.
+8. Hardware-dependent limits must be validated on the Raspberry Pi, not only on a desktop.
+
+## Industry-oriented considerations
+
+The current direction follows common machine-vision practice: stable illumination and image formation, suitable FOV/resolution, sharp edges for gauging, controlled exposure to limit motion blur, and a clear separation between acquisition, localization/alignment, measurement and decision logic.
+
+For this project, the biggest remaining unknown is not the availability of another OpenCV filter. It is the quality and representativeness of the real labelled image set.
+
+## Experiments
+
+### IMG-002 – Localization blur
+- Made localization blur configurable via `LocalizationConfig.detection_blur`.
+- Production default remains 5 px.
+- Valid values: 0 or odd kernels >= 3.
+- CLI exposes the setting for controlled tests.
+
+### IMG-003 – Difference-map blur
+- Added evaluation variants for `diff[norm]` with blur 1/3/5/7.
+- Production default remains 5.
+- Decision is pending measured results.
+
+### RES-001 – Working resolution
+- Exposed working widths 640/800/960/1280 in the CLI.
+- This allows a direct accuracy/runtime trade-off test without changing camera acquisition.
+- No default increase is claimed yet; it should be selected from measurements, especially on the Raspberry Pi 3.
+
+### SIM-001 – Realistic camera degradation
+The synthetic generator now optionally models:
+- horizontal motion blur
+- defocus
+- soft specular glare constrained to the part
+
+Defaults are unchanged, so existing simulator behaviour is preserved. The CI optimization lab also runs a degraded-camera evaluation.
+
+## Next targets
+
+- edge profile representation and sub-pixel robustness
+- hole diameter fitting vs segmentation
+- geometry segmentation robustness
+- photometric normalization under strong gradients/reflections
+- PCA/difference representation selection
+- fusion thresholds based on defect classes
+- camera setup and image-quality gating
+- operator UX and result explainability
+- Raspberry Pi runtime/memory optimisation
+- real labelled-part validation
+
+## Important limitation
+
+CI can validate code and synthetic regressions. It cannot prove real manufacturing performance. Real parts with real scratches, burrs, machining marks, tolerances, reflections and borderline defects remain the decisive test.
