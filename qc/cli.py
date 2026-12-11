@@ -229,7 +229,8 @@ def cmd_generate(args: argparse.Namespace) -> None:
     from .synthetic import generate_dataset
 
     out = generate_dataset(
-        args.out, args.part_type, args.lighting, args.n_train, args.n_good, args.n_defect, args.seed, args.any_angle
+        args.out, args.part_type, args.lighting, args.n_train, args.n_good, args.n_defect, args.seed, args.any_angle,
+        args.motion_blur, args.defocus, args.glare
     )
     print(f"Dataset created: {out}")
 
@@ -367,6 +368,9 @@ def main(argv: list[str] | None = None) -> int:
     g.add_argument("--n-defect", type=int, default=5)
     g.add_argument("--seed", type=int, default=0)
     g.add_argument("--any-angle", action="store_true", help="parts in any rotation (0–360°)")
+    g.add_argument("--motion-blur", type=int, default=0, help="synthetic horizontal motion blur kernel in px (0 = off)")
+    g.add_argument("--defocus", type=float, default=0.0, help="synthetic Gaussian defocus sigma in px (0 = off)")
+    g.add_argument("--glare", type=float, default=0.0, help="synthetic specular highlight strength (0 = off)")
     g.set_defaults(func=cmd_generate)
 
     e = sub.add_parser("evaluate", help="compare methods × representations")
