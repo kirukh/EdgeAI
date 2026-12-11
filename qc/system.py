@@ -40,7 +40,7 @@ from . import archive as qa
 from . import charts
 from .alignment import resize_to_width
 from .calibration import Calibrator
-from .camera import CameraSource, FolderSource, SimulatorSource
+from .camera import CameraSource, FolderSource, SimulatorSource, open_camera
 from .camera_setup import CameraSetup
 from .config import AppConfig
 from .database import Database
@@ -444,8 +444,8 @@ class QCSystem:
         if model is not None:
             self.log("warn", f"If the camera was turned: teach “{model.name}” in again (references, zoom).")
 
-    def set_fps(self, fps: float, save: bool = False) -> None:
-        """Change the camera target FPS live; optionally persist it to config.json."""
+    def set_fps(self, fps: float, save: bool = False) -> dict[str, Any]:
+        """Change camera FPS, optionally save it, verify the saved config and restart the camera."""
         fps = float(fps)
         if not 1.0 <= fps <= 60.0:
             raise ValueError("Camera FPS must be between 1 and 60.")
@@ -454,12 +454,54 @@ class QCSystem:
             self.camera.set_fps(fps)
             self.cfg.camera.fps = fps
         saved = False
+        verified = False
         if save:
             try:
                 saved = self.cfg.persist("camera", "fps", fps)
+                if saved:
+                    disk_cfg = AppConfig.load(self.cfg.path)
+                    verified = float(disk_cfg.camera.fps) == fps
+                    if not verified:
+                        raise ValueError(
+                            f"config.json verification failed: expected {fps:g} fps, found {disk_cfg.camera.fps:g}."
+                        )
+                    self.cfg.camera.fps = float(disk_cfg.camera.fps)
+                    self.restart_camera_from_config()
             except OSError as e:
                 self.log("warn", f"Camera FPS changed live but could not be saved: {e}")
-        self.log("ok", f"Camera target: {fps:g} fps" + (" – saved." if save and saved else "."))
+        self.log(
+            "ok",
+            f"Camera target: {fps:g} fps"
+            + (" – config saved and verified; camera restarted." if save and saved and verified else "."),
+        )
+        return {"saved": saved, "verified": verified, "restarted": bool(save and saved and verified)}
+
+    def restart_camera_from_config(self) -> None:
+        """Re-open the physical camera from the current config without restarting the web server."""
+        with self.lock:
+            self._require_idle()
+            old = self.camera
+            old.close()
+            try:
+                camera = open_camera(self.cfg.camera)
+            except Exception:
+                self.log("error", "Camera restart failed; the previous camera was closed.")
+                raise
+            self.camera = camera
+            self.cam = CameraSetup(
+                camera, self.cfg, self.trigger, self.log, self._wait_frames, lambda: self.last_raw
+            )
+            self.calib = Calibrator(
+                camera,
+                Path(self.cfg.storage.models_dir).parent / "calibration",
+                self.log,
+                self._wait_frames,
+                self._calibrated,
+            )
+            self._calibrated()
+            if self.model is not None:
+                self.cam.apply(self.model.camera_profile, force=True)
+            self.log("ok", f"Camera restarted from config: {camera.name}")
 
     def set_trigger_mode(self, mode: str) -> None:
         """When the image is taken: "pass" = as the part crosses the image centre (continuous belt),
