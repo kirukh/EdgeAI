@@ -315,6 +315,20 @@ $("simRate").onchange = (e) => api("api/sim", "POST", { defect_rate: +e.target.v
     </section>
 
     <section class="card">
+      <h2>Camera / FPS</h2>
+      <p class="hint">Target FPS is the requested camera rate. Measured FPS is the rate actually delivered by the camera/pipeline. These values are independent of the browser preview FPS.</p>
+      <div class="settings">
+        <label>Target FPS <input type="number" id="tCameraFps" min="1" max="60" step="1"></label>
+        <div id="tFpsStatus" class="hint">Measured: – fps</div>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <button class="primary" id="tApplyFps">Apply FPS live</button>
+        <button id="tSaveFps">💾 Save FPS to config.json</button>
+      </div>
+      <p class="hint" id="tFpsNote"></p>
+    </section>
+
+    <section class="card">
       <h2>Image / localization</h2>
       <div class="settings">
         <label>Working resolution <select id="tWorkWidth">
