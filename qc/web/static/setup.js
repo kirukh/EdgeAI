@@ -283,3 +283,223 @@ $("simPart").onchange = (e) => api("api/sim", "POST", { part_type: e.target.valu
 $("simAngle").onchange = (e) => api("api/sim", "POST", { any_angle: e.target.value === "1" });
 $("simRate").oninput = (e) => $("simRateVal").textContent = Math.round(e.target.value * 100) + " %";
 $("simRate").onchange = (e) => api("api/sim", "POST", { defect_rate: +e.target.value });
+
+
+// ---------------------------------------------------------------- per-part tuning lab
+// Industrial vision systems commonly keep inspection settings as per-part recipes/variants.
+// This panel intentionally exposes the parameters that are useful for controlled experiments,
+// while the model folder remains the source of truth and every change is persisted.
+(function initTuningLab() {
+  const tabs = document.querySelector(".tabs");
+  const setupPane = document.querySelector('[data-pane="setup"]');
+  if (!tabs || !setupPane || document.querySelector('[data-tab="tuning"]')) return;
+
+  const tab = document.createElement("button");
+  tab.dataset.tab = "tuning";
+  tab.textContent = "Tuning Lab";
+  tabs.appendChild(tab);
+
+  const pane = document.createElement("div");
+  pane.className = "col hidden";
+  pane.dataset.pane = "tuning";
+  pane.innerHTML = `
+    <section class="card">
+      <h2>Per-part tuning lab</h2>
+      <p class="hint">Each part type is its own recipe. Change a value, save it, and test again with real or simulator parts.
+        Runtime parameters take effect immediately. Changing the image representation rebuilds the model from its stored good references.
+        Working resolution is deliberately locked here: to gain real detail, select the new resolution and teach the part in again.</p>
+      <label class="settings">Part recipe
+        <select id="tModel"></select>
+      </label>
+      <div id="tStatus" class="hint"></div>
+    </section>
+
+    <section class="card">
+      <h2>Image / localization</h2>
+      <div class="settings">
+        <label>Working resolution <select id="tWorkWidth">
+          <option value="640">640 px</option><option value="800">800 px</option>
+          <option value="960">960 px</option><option value="1280">1280 px</option>
+        </select></label>
+        <label>Detection blur <select id="tDetectionBlur">
+          <option value="0">0 — off</option><option value="3">3 px</option><option value="5">5 px</option>
+          <option value="7">7 px</option><option value="9">9 px</option><option value="11">11 px</option>
+        </select></label>
+        <label>Rotation search <select id="tRotation">
+          <option value="full">Full 360°</option><option value="flip">Guided / flip</option><option value="off">Off</option>
+        </select></label>
+        <label>ECC datum <select id="tEcc">
+          <option value="auto">Auto</option><option value="outline">Outline</option><option value="all">All pixels</option>
+        </select></label>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Representations</h2>
+      <p class="hint">These are learned representations. Changing one rebuilds this part recipe from its stored references.</p>
+      <div class="settings">
+        <label>Diff representation <select id="tDiffRep"></select></label>
+        <label>PCA representation <select id="tPcaRep"></select></label>
+        <label>Decision rule <select id="tDecision"><option value="fusion">Fusion — require agreement unless a method is clearly decisive</option>
+          <option value="or">OR — any method at threshold makes NOK</option></select></label>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Diff / surface</h2>
+      <div class="settings">
+        <label>Diff blur <input type="number" id="tDiffBlur" min="1" max="31" step="2"></label>
+        <label>Diff z threshold <input type="number" id="tDiffZ" min="0.5" max="50" step="0.1"></label>
+        <label>Minimum defect area (px) <input type="number" id="tDiffArea" min="1" max="10000" step="1"></label>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Geometry / edge / PCA</h2>
+      <div class="settings">
+        <label>Geometry position tolerance (px) <input type="number" id="tGeoPos" min="0.1" max="100" step="0.1"></label>
+        <label>Geometry diameter tolerance (%) <input type="number" id="tGeoDia" min="0.1" max="100" step="0.1"></label>
+        <label>Edge position tolerance (px) <input type="number" id="tEdgeTol" min="0.05" max="20" step="0.05"></label>
+        <label>Edge roughness tolerance (px) <input type="number" id="tEdgeRough" min="0.01" max="20" step="0.01"></label>
+        <label>Edge band tolerance <input type="number" id="tEdgeBand" min="0.001" max="1" step="0.005"></label>
+        <label>PCA margin <input type="number" id="tPcaMargin" min="0.1" max="10" step="0.05"></label>
+        <label>PCA residual threshold <input type="number" id="tPcaResidual" min="0.001" max="2" step="0.01"></label>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Method stand-alone levels</h2>
+      <p class="hint">1.0 means the method can decide at the normal threshold. Higher values make it less likely to decide alone.</p>
+      <div class="settings">
+        <label>Geometry <input type="number" id="tGeoStandalone" min="1" max="5" step="0.05"></label>
+        <label>Edge <input type="number" id="tEdgeStandalone" min="1" max="5" step="0.05"></label>
+        <label>PCA <input type="number" id="tPcaStandalone" min="1" max="8" step="0.05"></label>
+      </div>
+      <div class="row" style="margin-top:12px">
+        <button class="primary" id="tSave">Save recipe</button>
+        <button id="tReload">Reload</button>
+      </div>
+      <p class="hint" id="tSaveNote"></p>
+    </section>
+
+    <section class="card">
+      <h2>Experiment log</h2>
+      <p class="hint">Save a measured test run here. Use TP/TN/FP/FN for a labelled batch; runtime is average ms/part.</p>
+      <div class="settings">
+        <label>Note <input type="text" id="tExpNote" maxlength="240" placeholder="e.g. real parts, burrs + scratches"></label>
+        <div class="row">
+          <label>TP <input type="number" id="tTP" min="0" step="1"></label>
+          <label>TN <input type="number" id="tTN" min="0" step="1"></label>
+          <label>FP <input type="number" id="tFP" min="0" step="1"></label>
+          <label>FN <input type="number" id="tFN" min="0" step="1"></label>
+          <label>Runtime ms <input type="number" id="tRT" min="0" step="0.1"></label>
+        </div>
+        <label>Comment <input type="text" id="tExpComment" maxlength="500" placeholder="What changed / what did you observe?"></label>
+      </div>
+      <div class="row" style="margin-top:10px"><button id="tSaveExp">Save experiment snapshot</button></div>
+      <div id="tExperiments" style="margin-top:10px"></div>
+    </section>
+  `;
+  setupPane.parentNode.insertBefore(pane, setupPane);
+
+  const reps = ["norm","gray","clahe","edges","scharr","canny","binary","adaptive","lab_l","lab_ab","hsv_s","hsv_v"];
+  const repLabels = {norm:"Normalized grayscale",gray:"Grayscale",clahe:"CLAHE",edges:"Sobel magnitude",
+    scharr:"Scharr magnitude",canny:"Canny",binary:"Binary",adaptive:"Adaptive threshold",
+    lab_l:"Lab L",lab_ab:"Lab a/b",hsv_s:"HSV saturation",hsv_v:"HSV value"};
+  for (const id of ["tDiffRep","tPcaRep"]) {
+    $(id).innerHTML = reps.map(r => `<option value="${r}">${repLabels[r]}</option>`).join("");
+  }
+
+  function setVal(id, v) { const el = $(id); if (el) el.value = v; }
+  function n(id) { return +$(id).value; }
+  let currentSlug = "";
+
+  async function loadTuning(slug) {
+    if (!slug) return;
+    currentSlug = slug;
+    const d = await api(`api/models/${encodeURIComponent(slug)}/tuning`);
+    const t = d.tuning, l = t.localization, m = t.method;
+    setVal("tWorkWidth", l.work_width); setVal("tDetectionBlur", l.detection_blur);
+    setVal("tRotation", l.rotation_search); setVal("tEcc", l.ecc_datum);
+    setVal("tDiffRep", m.diff_representation); setVal("tPcaRep", m.pca_representation); setVal("tDecision", m.decision);
+    setVal("tDiffBlur", m.diff_blur); setVal("tDiffZ", m.diff_z_threshold); setVal("tDiffArea", m.diff_min_area_px);
+    setVal("tGeoPos", m.geometry_pos_tol_px); setVal("tGeoDia", m.geometry_dia_tol_ratio * 100);
+    setVal("tEdgeTol", m.edge_tol_px); setVal("tEdgeRough", m.edge_rough_px); setVal("tEdgeBand", m.edge_band_tol);
+    setVal("tPcaMargin", m.pca_margin); setVal("tPcaResidual", m.pca_residual_threshold);
+    setVal("tGeoStandalone", m.geometry_standalone); setVal("tEdgeStandalone", m.edge_standalone); setVal("tPcaStandalone", m.pca_standalone);
+    $( "tStatus").textContent = `${t.name} · recipe version ${t.version} · ${t.methods.join(", ")} · working ${l.work_width}px`;
+    renderExperiments(d.experiments || []);
+  }
+
+  function renderExperiments(rows) {
+    const box = $("tExperiments");
+    box.innerHTML = rows.slice().reverse().map(r => {
+      const x = r.results || {};
+      const vals = ["tp","tn","fp","fn"].map(k => x[k] == null ? "–" : x[k]).join(" / ");
+      const total = [x.tp,x.tn,x.fp,x.fn].every(v => v != null) ? (+x.tp + +x.tn + +x.fp + +x.fn) : 0;
+      const precision = total && (+x.tp + +x.fp) ? (100 * +x.tp / (+x.tp + +x.fp)).toFixed(1) + "%" : "–";
+      const recall = total && (+x.tp + +x.fn) ? (100 * +x.tp / (+x.tp + +x.fn)).toFixed(1) + "%" : "–";
+      return `<div class="sl"><b>#${r.id}</b> · ${esc(r.time.replace("T"," "))}
+        · ${esc(r.note || "unnamed")}<br>
+        TP/TN/FP/FN: ${vals} · precision ${precision} · recall ${recall}
+        ${x.runtime_ms != null ? ` · ${x.runtime_ms} ms` : ""}<br>
+        <span class="hint">${esc(x.comment || "")}</span></div>`;
+    }).join("") || '<div class="hint">No experiment snapshots yet.</div>';
+  }
+
+  async function refreshModels() {
+    const models = await (await fetch("api/models")).json();
+    $("tModel").innerHTML = models.map(m => `<option value="${esc(m.slug)}">${esc(m.name)}</option>`).join("");
+    const preferred = currentSlug || status?.model?.slug || models[0]?.slug || "";
+    if (preferred) { $("tModel").value = preferred; await loadTuning(preferred); }
+  }
+
+  tab.onclick = async () => {
+    document.querySelectorAll(".tabs button").forEach(x => x.classList.toggle("on", x === tab));
+    document.querySelectorAll("[data-pane]").forEach(p => p.classList.toggle("hidden", p !== pane));
+    try { localStorage.setItem("qc-tab", "tuning"); } catch (e) {}
+    await refreshModels();
+  };
+
+  $("tModel").onchange = () => loadTuning($("tModel").value);
+
+  $("tSave").onclick = async () => {
+    if (!currentSlug) return;
+    const payload = {
+      work_width: n("tWorkWidth"), detection_blur: n("tDetectionBlur"), rotation_search: $("tRotation").value, ecc_datum: $("tEcc").value,
+      diff_representation: $("tDiffRep").value, pca_representation: $("tPcaRep").value, decision: $("tDecision").value,
+      diff_blur: n("tDiffBlur"), diff_z_threshold: n("tDiffZ"), diff_min_area_px: n("tDiffArea"),
+      geometry_pos_tol_px: n("tGeoPos"), geometry_dia_tol_ratio: n("tGeoDia") / 100,
+      edge_tol_px: n("tEdgeTol"), edge_rough_px: n("tEdgeRough"), edge_band_tol: n("tEdgeBand"),
+      pca_margin: n("tPcaMargin"), pca_residual_threshold: n("tPcaResidual"),
+      geometry_standalone: n("tGeoStandalone"), edge_standalone: n("tEdgeStandalone"), pca_standalone: n("tPcaStandalone")
+    };
+    const oldRep = $("tDiffRep").value;
+    try {
+      const r = await api(`api/models/${encodeURIComponent(currentSlug)}/tuning`, "POST", payload);
+      $( "tSaveNote").textContent = r.rebuilt
+        ? "Saved. The learned representation changed, so the recipe was rebuilt from its stored good references."
+        : "Saved. Runtime parameters are active immediately.";
+      await loadTuning(currentSlug);
+      lastModelsKey = "";
+    } catch (e) {}
+  };
+
+  $("tReload").onclick = () => loadTuning(currentSlug);
+  $("tSaveExp").onclick = async () => {
+    if (!currentSlug) return;
+    const payload = {
+      note: $("tExpNote").value,
+      tp: $("tTP").value === "" ? null : n("tTP"), tn: $("tTN").value === "" ? null : n("tTN"),
+      fp: $("tFP").value === "" ? null : n("tFP"), fn: $("tFN").value === "" ? null : n("tFN"),
+      runtime_ms: $("tRT").value === "" ? null : n("tRT"), comment: $("tExpComment").value
+    };
+    const r = await api(`api/models/${encodeURIComponent(currentSlug)}/tuning/experiment`, "POST", payload);
+    renderExperiments(r.experiments || []);
+    toast("Experiment snapshot saved", "ok");
+  };
+
+  // Make the dynamic tab participate in the initial localStorage tab selection.
+  const initial = (() => { try { return localStorage.getItem("qc-tab"); } catch (e) { return null; } })();
+  if (initial === "tuning") tab.click();
+})();
