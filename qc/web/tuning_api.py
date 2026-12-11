@@ -19,6 +19,7 @@ from flask import Blueprint, jsonify, request
 from flask.typing import ResponseReturnValue
 
 from ..model import QCModel
+from ..config import AppConfig
 from .operator_api import auth, body, ok, system
 
 bp = Blueprint("tuning", __name__, url_prefix="/api")
@@ -217,6 +218,48 @@ def _rebuild(model: QCModel) -> QCModel:
     return rebuilt
 
 
+def _profile_values(model: QCModel) -> dict[str, Any]:
+    """Return the complete portable recipe used by the browser Tuning Lab."""
+    p = _payload(model)
+    return {
+        "work_width": p["localization"]["work_width"],
+        "detection_blur": p["localization"]["detection_blur"],
+        "rotation_search": p["localization"]["rotation_search"],
+        "ecc_datum": p["localization"]["ecc_datum"],
+        **p["method"],
+    }
+
+
+def _save_profile_to_config(slug: str, model: QCModel) -> bool:
+    """Mirror the active part recipe into config.json with an atomic write."""
+    cfg = system().cfg
+    if not cfg.path:
+        return False
+    path = Path(cfg.path)
+    data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    profiles = data.setdefault("tuning_profiles", {})
+    profiles[slug] = _profile_values(model)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    tmp.replace(path)
+    return True
+
+
+def _apply_config_profile(slug: str, model: QCModel) -> QCModel:
+    """Reload one part recipe from disk and apply it through the normal validation path."""
+    cfg = AppConfig.load(system().cfg.path)
+    values = cfg.tuning_profiles.get(slug)
+    if not isinstance(values, dict):
+        raise ValueError(f"No saved tuning profile for {slug!r} in config.json.")
+    rebuild, _ = _set_values(model, values)
+    if rebuild:
+        model = _rebuild(model)
+    else:
+        model.save_meta()
+    if system().model is not None and system().model.slug == slug:
+        system()._set_model(model)
+    return model
+
 def _experiments_path(slug: str) -> Path:
     return Path(system().cfg.storage.models_dir).parent / "experiments" / f"{slug}.json"
 
@@ -255,19 +298,56 @@ def tuning_get(slug: str) -> ResponseReturnValue:
 @bp.post("/models/<slug>/tuning")
 def tuning_set(slug: str) -> ResponseReturnValue:
     sys_ = system()
+    d = body()
+    save_to_config = bool(d.pop("save_to_config", False))
     with sys_.lock:
         sys_._require_idle()
         model = _model(slug)
-        rebuild, changed = _set_values(model, body())
+        rebuild, changed = _set_values(model, d)
         if rebuild:
             model = _rebuild(model)
         else:
             model.save_meta()
         if sys_.model is not None and sys_.model.slug == slug:
             sys_._set_model(model)
+        saved = _save_profile_to_config(slug, model) if save_to_config else False
+        if save_to_config and not saved:
+            raise ValueError("No config.json is loaded; the recipe can only be applied live.")
+    restarted = False
+    verified = False
+    if save_to_config:
+        disk_cfg = AppConfig.load(sys_.cfg.path)
+        profile = disk_cfg.tuning_profiles.get(slug)
+        verified = isinstance(profile, dict) and profile == _profile_values(model)
+        if not verified:
+            raise ValueError("config.json verification failed: the saved tuning recipe does not match.")
+        with sys_.lock:
+            model = _apply_config_profile(slug, model)
+            sys_.restart_camera_from_config()
+        restarted = True
     if changed:
-        sys_.log("info", f"Tuning saved for “{model.name}”: {', '.join(changed)}")
-    return ok(tuning=_payload(model), rebuilt=rebuild, changed=changed)
+        sys_.log(
+            "info",
+            f"Tuning {'saved and verified' if save_to_config else 'applied'} for “{model.name}”: {', '.join(changed)}",
+        )
+    return ok(
+        tuning=_payload(model),
+        rebuilt=rebuild,
+        changed=changed,
+        saved=save_to_config,
+        verified=verified,
+        camera_restarted=restarted,
+    )
+
+@bp.post("/models/<slug>/tuning/config-reload")
+def tuning_config_reload(slug: str) -> ResponseReturnValue:
+    sys_ = system()
+    with sys_.lock:
+        sys_._require_idle()
+        model = _model(slug)
+        model = _apply_config_profile(slug, model)
+        sys_.restart_camera_from_config()
+    return ok(tuning=_payload(model), verified=True, camera_restarted=True)
 
 
 @bp.post("/models/<slug>/tuning/experiment")
