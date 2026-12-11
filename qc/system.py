@@ -885,6 +885,7 @@ class QCSystem:
             "camera": self.camera.name,
             "camera_info": getattr(self.camera, "info", ""),
             "fps": round(self.fps, 1),
+            "camera_fps_target": round(self.cfg.camera.fps, 1),
             "armed": self.trigger.armed,
             "trigger_mode": self.cfg.trigger.mode,
             "continuous": self.camera.continuous,
