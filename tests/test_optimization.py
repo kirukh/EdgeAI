@@ -46,3 +46,18 @@ def test_localization_blur_rejects_invalid_kernel() -> None:
     gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
     with pytest.raises(ValueError):
         detect_part(gray, LocalizationConfig(detection_blur=4))
+
+
+def test_camera_fps_range_and_live_simulator():
+    from qc.camera import SimulatorSource
+    from qc.config import CameraConfig
+
+    cam = SimulatorSource(CameraConfig(fps=20))
+    cam.set_fps(30)
+    assert cam.cfg.fps == 30
+    try:
+        cam.set_fps(0)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("FPS below 1 must be rejected")
