@@ -209,6 +209,15 @@ class USBCameraSource(CameraSource):
         self._thread = threading.Thread(target=self._grab, name="qc-usb-camera", daemon=True)
         self._thread.start()
 
+    def set_fps(self, fps: float) -> None:
+        """USB camera: request a new capture rate without restarting the web UI."""
+        fps = float(fps)
+        if not 1.0 <= fps <= 60.0:
+            raise ValueError("Camera FPS must be between 1 and 60.")
+        self.cfg.fps = fps
+        if self.is_device and not self.cap.set(cv2.CAP_PROP_FPS, fps):
+            raise ValueError("The USB camera rejected the requested FPS.")
+
     # ---- set-up ----
     def _setup_controls(self) -> None:
         cfg, ctl = self.cfg, self.ctl
