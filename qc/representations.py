@@ -40,6 +40,14 @@ def _edges(a: AlignedPart) -> np.ndarray:
     return out
 
 
+def _scharr(a: AlignedPart) -> np.ndarray:
+    """Scharr gradient magnitude: better rotational symmetry than a 3×3 Sobel for fine edges."""
+    n = np.clip(a.norm, 0, 1.5).astype(np.float32)
+    gx = cv2.Scharr(n, cv2.CV_32F, 1, 0)
+    gy = cv2.Scharr(n, cv2.CV_32F, 0, 1)
+    return np.clip(cv2.magnitude(gx, gy) / 8.0, 0, 1)
+
+
 def _canny(a: AlignedPart) -> np.ndarray:
     e = cv2.Canny(cv2.GaussianBlur(a.gray, (5, 5), 0), 40, 120)
     e = cv2.dilate(e, np.ones((3, 3), np.uint8))
@@ -80,6 +88,7 @@ REPRESENTATIONS: dict[str, tuple[str, Callable[[AlignedPart], np.ndarray]]] = {
     "norm": ("Grayscale, photometrically normalised", _norm),
     "clahe": ("Contrast enhancement (CLAHE)", _clahe),
     "edges": ("Edges (Sobel magnitude)", _edges),
+    "scharr": ("Edges (Scharr magnitude)", _scharr),
     "canny": ("Edges (Canny)", _canny),
     "binary": ("Threshold (global)", _binary),
     "adaptive": ("Threshold (adaptive)", _adaptive),
