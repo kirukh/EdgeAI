@@ -105,6 +105,7 @@ class InspectionResult:
             "reason": self.reason,
             "part_id": self.part_id,
             "mm_per_px": self.mm_per_px,
+            "measurements": self.measurements,
         }
 
 
