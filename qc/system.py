@@ -444,6 +444,23 @@ class QCSystem:
         if model is not None:
             self.log("warn", f"If the camera was turned: teach “{model.name}” in again (references, zoom).")
 
+    def set_fps(self, fps: float, save: bool = False) -> None:
+        """Change the camera target FPS live; optionally persist it to config.json."""
+        fps = float(fps)
+        if not 1.0 <= fps <= 60.0:
+            raise ValueError("Camera FPS must be between 1 and 60.")
+        with self.lock:
+            self._require_idle()
+            self.camera.set_fps(fps)
+            self.cfg.camera.fps = fps
+        saved = False
+        if save:
+            try:
+                saved = self.cfg.persist("camera", "fps", fps)
+            except OSError as e:
+                self.log("warn", f"Camera FPS changed live but could not be saved: {e}")
+        self.log("ok", f"Camera target: {fps:g} fps" + (" – saved." if save and saved else "."))
+
     def set_trigger_mode(self, mode: str) -> None:
         """When the image is taken: "pass" = as the part crosses the image centre (continuous belt),
         "still" = once it rests in the centre band (stop-and-go belt), "manual" = only with the capture
