@@ -18,7 +18,7 @@ import re
 import shutil
 import time
 from collections.abc import Collection
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -41,7 +41,8 @@ from .config import LocalizationConfig, MethodConfig, _merge
 from .visualize import annotate
 
 MIN_REFERENCES = 3
-METHOD_NAMES = ("geometry", "diff", "pca")
+METHOD_NAMES = ("geometry", "edge", "diff", "pca")
+CLIPPED = 254  # grey value from which a pixel counts as overexposed
 POOR_ALIGNMENT = 0.9  # normalised cross-correlation of a reference with the mean image
 FORMAT = 4
 # Data of the part type kept next to the model and carried over to new versions (learning.py)
@@ -50,31 +51,43 @@ PREVIOUS = "previous"  # the version before the last update (one-step undo)
 
 
 class TrainingError(RuntimeError):
+    """Training not possible (too few usable references, unsupported model) – the message is shown to the user."""
+
     pass
 
 
 @dataclass
 class InspectionResult:
+    """Inspection result of one image (or the majority vote of several) with defects, scores and marked images."""
+
     status: str  # "OK" | "NOK" | "NO_PART"
     model: str
     timestamp: str
     time_ms: float
-    defects: list[M.Defect] = field(default_factory=list)
-    method_results: list[M.MethodResult] = field(default_factory=list)
+    defects: list[M.Defect] = field(default_factory=list[Any])
+    method_results: list[M.MethodResult] = field(default_factory=list[Any])
     overlay: np.ndarray | None = None  # working image with markings
     detail: np.ndarray | None = None  # aligned part with heatmap
     image_id: str = ""
     model_version: int = 1
     ground_truth: str | None = None  # simulator/image folder only
-    measurements: dict = field(default_factory=dict)  # image quality (drift monitor)
-    shots: list[str] = field(default_factory=list)  # status of each shot (majority vote)
+    measurements: dict[str, Any] = field(default_factory=dict[str, Any])  # image quality (drift monitor)
+    shots: list[str] = field(default_factory=list[Any])  # status of each shot (majority vote)
     worst: float = 0.0  # highest decisive score (picks the representative shot)
+    unsure: bool = False  # close to the limit – a second look is recommended (inspection.assess)
+    margin: float = 0.0  # highest score relative to its decision level (1.0 = exactly at the limit)
+    reason: str = ""  # short plain-language reason (defects, or what is close to the limit)
+    part_id: int | None = None  # number in the parts database
+    rule_hit: bool = False  # a defect type marked by hand was found (a definite NOK, never "unsure")
+    mm_per_px: float | None = None  # scale of the measurements (None = only pixels)
 
     @property
     def ok(self) -> bool:
+        """True if the part is OK."""
         return self.status == "OK"
 
-    def to_dict(self) -> dict:
+    def to_dict(self) -> dict[str, Any]:
+        """Result as a plain dict (history, log, UI) – without the images."""
         return {
             "status": self.status,
             "model": self.model,
@@ -87,11 +100,28 @@ class InspectionResult:
             "model_version": self.model_version,
             "has_image": self.overlay is not None,
             "shots": self.shots,
+            "unsure": self.unsure,
+            "margin": round(float(self.margin), 3),
+            "reason": self.reason,
+            "part_id": self.part_id,
+            "mm_per_px": self.mm_per_px,
+            "measurements": self.measurements,
         }
 
 
+def px_scale(loc: LocalizationConfig) -> float:
+    """Working resolution relative to 640 px – the pixel settings of the methods are given for 640 px."""
+    return loc.work_width / 640.0
+
+
 def standalone_levels(cfg: MethodConfig) -> dict[str, float]:
-    return {"geometry": cfg.geometry_standalone, "diff": cfg.diff_standalone, "pca": cfg.pca_standalone}
+    """Score above which a method decides NOK on its own (fusion rule)."""
+    return {
+        "geometry": cfg.geometry_standalone,
+        "edge": cfg.edge_standalone,
+        "diff": cfg.diff_standalone,
+        "pca": cfg.pca_standalone,
+    }
 
 
 def decide(results: list[M.MethodResult], cfg: MethodConfig) -> tuple[bool, list[M.MethodResult]]:
@@ -117,7 +147,7 @@ def merge_defects(results: list[M.MethodResult]) -> list[M.Defect]:
     """Defects of the decisive methods; reports of the same location are merged
     (geometry first – it gives the most specific description)."""
     shown: list[M.Defect] = []
-    priority = {"geometry": 0, "diff": 1, "pca": 2}
+    priority = {"geometry": 0, "edge": 1, "diff": 2, "pca": 3}
     for r in sorted(results, key=lambda r: priority.get(r.method, 9)):
         for d in r.defects:
             cx, cy = d.bbox[0] + d.bbox[2] / 2, d.bbox[1] + d.bbox[3] / 2
@@ -125,6 +155,31 @@ def merge_defects(results: list[M.MethodResult]) -> list[M.Defect]:
                 continue
             shown.append(d)
     return shown
+
+
+RULE_PAD = 6  # a defect counts for a marked region if its box comes this close (canvas px)
+RULE_FACTORS = (1.15, 1.3, 1.5, 1.75, 2.0, 2.5, 3.0, 4.0)  # tried sensitivity increases for a marked region
+
+
+def _overlaps(a: tuple[int, ...], b: tuple[int, ...], pad: int = 0) -> bool:
+    """Do two boxes (x, y, w, h) overlap (``pad`` px of tolerance)?"""
+    return (
+        a[0] - pad < b[0] + b[2] and b[0] - pad < a[0] + a[2] and a[1] - pad < b[1] + b[3] and b[1] - pad < a[1] + a[3]
+    )
+
+
+def _name_defects(shown: list[M.Defect], marked: list[M.Defect], rules: list[dict[str, Any]]) -> list[M.Defect]:
+    """Defects inside a hand-marked region get its name; defects only found by the stricter check
+    of a region are added (once per place)."""
+    out = []
+    for d in shown:
+        rule = next((r for r in rules if _overlaps(d.bbox, tuple(r["box"]), RULE_PAD)), None)
+        out.append(replace(d, name=str(rule["label"])) if rule else d)
+    for d in marked:
+        cx, cy = d.bbox[0] + d.bbox[2] / 2, d.bbox[1] + d.bbox[3] / 2
+        if not any(_near(k.bbox, cx, cy) for k in out):
+            out.append(d)
+    return out
 
 
 def _near(bbox: tuple[int, int, int, int], cx: float, cy: float, pad: int = 8) -> bool:
@@ -137,15 +192,20 @@ def measure(a: AlignedPart) -> dict[str, float]:
     band = cv2.morphologyEx(a.filled_mask, cv2.MORPH_GRADIENT, np.ones((3, 3), np.uint8)) > 0
     n = np.clip(a.norm, 0, 1.5)
     g = cv2.magnitude(cv2.Sobel(n, cv2.CV_32F, 1, 0, ksize=3), cv2.Sobel(n, cv2.CV_32F, 0, 1, ksize=3))
+    on_part = a.filled_mask > 0
+    bright = (a.bgr.max(axis=2) >= CLIPPED) if a.bgr.ndim == 3 else (a.bgr >= CLIPPED)
     return {
         "contrast": float(abs(a.part_level - a.bg_level)),  # grey levels between part and belt
         "background": float(a.bg_level),
         "area": float(np.count_nonzero(a.filled_mask)),  # changes with camera distance/zoom
         "sharpness": float(np.percentile(g[band], 90)) if band.any() else 0.0,  # focus/motion blur
+        # % of the part overexposed (reflections): no edge or surface can be measured there
+        "clipped": 100.0 * int(np.count_nonzero(bright & on_part)) / max(1, int(np.count_nonzero(on_part))),
     }
 
 
 def slugify(name: str) -> str:
+    """File-system safe name of a part type (folder name of the model)."""
     s = re.sub(r"[^A-Za-z0-9_\-]+", "_", name.strip()).strip("_")
     return s or "model"
 
@@ -207,7 +267,7 @@ def _training_report(
     accepted: set[int],
     mm_per_px: float | None,
     seconds: float,
-) -> dict:
+) -> dict[str, Any]:
     """Training report. All reference indices are indices into the taught-in frames (image number − 1)."""
     model = fit.model
     report: dict[str, Any] = {
@@ -236,12 +296,16 @@ def _training_report(
 
 @dataclass
 class ChannelAnalysis:
+    """Aligned part and the results of all methods for one image (before the decision)."""
+
     aligned: AlignedPart
     results: list[M.MethodResult]
     measurements: dict[str, float]
 
 
 class QCModel:
+    """A taught part type: alignment reference, inspection methods, sensitivity, camera profile, versions."""
+
     def __init__(self, name: str, loc_cfg: LocalizationConfig, method_cfg: MethodConfig):
         self.name = name
         self.loc_cfg = loc_cfg
@@ -252,14 +316,15 @@ class QCModel:
         self.created = datetime.now().isoformat(timespec="seconds")
         self.n_samples = 0
         self.polarity = "auto"
-        self.report: dict = {}
+        self.report: dict[str, Any] = {}
         self.path: Path | None = None
         self.mm_per_px: float | None = None  # scale at training time (incl. zoom)
         self.baseline: dict[str, float] = {}  # drift monitoring: measurements of the references
-        self.sensitivity: dict[str, float] = dict.fromkeys(METHOD_NAMES, 1.0)
+        self.sensitivity: dict[str, float] = dict[str, Any].fromkeys(METHOD_NAMES, 1.0)
         # Camera settings found by the automatic camera setup (exposure, gain, white balance,
         # focus, zoom/crop, belt axis) – applied when the model is selected.
-        self.camera_profile: dict | None = None
+        self.camera_profile: dict[str, Any] | None = None
+        self.calibration = ""  # stamp of the camera calibration the references were taken with ("" = none)
         self._ref_frames: list[np.ndarray] | None = None
         self._refs_dir: Path | None = None
         self._legacy = False  # loaded from the full version's folder layout
@@ -267,10 +332,14 @@ class QCModel:
         # model version and the history of updates
         self.accepted: list[int] = []
         self.version = 1
-        self.history: list[dict] = []
+        self.history: list[dict[str, Any]] = []
+        # Defects marked by hand on example parts (learn_defect): region on the canvas, name, and how
+        # much stricter the methods check there so that the example is detected
+        self.rules: list[dict[str, Any]] = []
 
     @property
     def slug(self) -> str:
+        """Folder name of the model."""
         return self.path.name if self.path else slugify(self.name)
 
     # ------------------------------------------------------------------ learning
@@ -349,9 +418,9 @@ class QCModel:
 
         suspects: dict[int, list[str]] = {}
         excludable: set[int] = set()
-        order = {"geometry": 0, "diff": 1, "pca": 2}
+        order = {"geometry": 0, "edge": 1, "diff": 2, "pca": 3}
         for mname in sorted(method_cfg.methods, key=lambda m: order.get(m, 9)):
-            m = M.create(mname, method_cfg)
+            m = M.create(mname, method_cfg, px_scale(loc_cfg))
             m.fit(aligned, accepted or set())
             model.methods[mname] = m
             for i, why in m.suspects.items():
@@ -367,6 +436,7 @@ class QCModel:
 
     # ------------------------------------------------------------------ inspection
     def align(self, frame: np.ndarray) -> AlignedPart | None:
+        """Finds the part in a frame and aligns it to the reference (None if no complete part is visible)."""
         work, det = _prepare(frame, self.loc_cfg)
         if det is None or not det.complete:
             return None
@@ -394,6 +464,12 @@ class QCModel:
             )
         ok, decisive = decide(an.results, self.method_cfg)
         shown = merge_defects(decisive)
+        marked: list[M.Defect] = []
+        if self.rules:
+            sens = self.sensitivity if sensitivity is None else sensitivity
+            marked = self._rule_defects(an.aligned, an.results, sens)
+            ok = ok and not marked
+            shown = _name_defects(shown, marked, self.rules)
         res = InspectionResult(
             "OK" if ok else "NOK",
             self.name,
@@ -404,13 +480,98 @@ class QCModel:
             measurements=an.measurements,
             worst=max((r.score for r in decisive), default=0.0),
             model_version=self.version,
+            rule_hit=bool(self.rules and marked),
+            mm_per_px=self.mm_per_px,
         )
         if visualize:
             heats = [r.heatmap for r in decisive if r.heatmap is not None]
             heat = np.max(np.stack(heats), axis=0) if heats else None
-            res.overlay, res.detail = annotate(an.aligned, ok, shown, heat)
+            tags = [
+                (float(m["x"]), float(m["y"]), f"H{m['feature'].split()[-1]}")
+                for r in an.results
+                for m in r.measurements
+                if m.get("kind") == "hole" and m["feature"].startswith("Hole ")
+            ]
+            res.overlay, res.detail = annotate(an.aligned, ok, shown, heat, tags)
         res.time_ms = (time.perf_counter() - t0) * 1000
         return res
+
+    # ------------------------------------------------------------------ defects marked by hand
+    def _rule_defects(
+        self, aligned: AlignedPart, results: list[M.MethodResult], sens: dict[str, float]
+    ) -> list[M.Defect]:
+        """Defects inside the regions of the hand-marked defect types, checked with the stricter
+        sensitivity learned for each region (``factor``)."""
+        found: list[M.Defect] = []
+        for rule in self.rules:
+            f = float(rule.get("factor") or 0.0)
+            if f <= 0:
+                continue  # could not be separated from good parts → only used to name defects
+            box = tuple(rule["box"])
+            pool = (
+                [d for r in results for d in r.defects]
+                if f <= 1.0
+                else [
+                    d
+                    for k, m in self.methods.items()
+                    for d in m.score(aligned, sens.get(k, 1.0) * f, self.mm_per_px).defects
+                ]
+            )
+            for d in pool:
+                if _overlaps(d.bbox, box, RULE_PAD):
+                    found.append(replace(d, name=str(rule["label"])))
+        return found
+
+    def _found_in(self, aligned: AlignedPart, box: tuple[int, ...], factor: float) -> bool:
+        """Does any method report a defect overlapping ``box`` with the sensitivity × ``factor``?"""
+        for k, m in self.methods.items():
+            res = m.score(aligned, self.sensitivity.get(k, 1.0) * factor, self.mm_per_px)
+            if any(_overlaps(d.bbox, box, RULE_PAD) for d in res.defects):
+                return True
+        return False
+
+    def learn_defect(self, frame: np.ndarray, box: tuple[float, float, float, float], label: str) -> dict[str, Any]:
+        """A defect marked by hand on an example part: ``box`` (x, y, w, h) in the working image.
+
+        The region is transferred onto the canvas of the part type. Then the smallest increase of the
+        sensitivity IN THAT REGION is searched at which the example is detected while none of the
+        good references shows a defect there even with 20 % more sensitivity. Elsewhere the part is
+        checked as before. If no such increase exists the defect cannot be told apart from the normal
+        variation of the good parts (with this camera and light) – it is then only used to name
+        defects found there."""
+        label = label.strip()
+        if not label:
+            raise ValueError("Please give the defect a name.")
+        aligned = self.align(frame)
+        if aligned is None:
+            raise ValueError("No complete part found in this picture.")
+        x, y, w, h = (float(v) for v in box)
+        if w < 2 or h < 2:
+            raise ValueError("Mark the defect with a box (drag over the picture).")
+        corners = np.array([[x, y], [x + w, y], [x + w, y + h], [x, y + h]], np.float64)
+        to_canvas = np.linalg.inv(aligned.to_orig)
+        pts = (to_canvas[:2, :2] @ corners.T).T + to_canvas[:2, 2]
+        cw, ch = self.canvas
+        x0, y0 = np.clip(pts.min(axis=0), 0, [cw - 1, ch - 1])
+        x1, y1 = np.clip(pts.max(axis=0), 0, [cw - 1, ch - 1])
+        region = (int(x0), int(y0), max(1, int(round(x1 - x0))), max(1, int(round(y1 - y0))))
+        refs = [a for a in (self.align(f) for f in self.reference_frames()) if a is not None]
+        detected = self._found_in(aligned, region, 1.0)
+        factor = 1.0 if detected else 0.0
+        if not detected:
+            for f in RULE_FACTORS:
+                if self._found_in(aligned, region, f) and not any(self._found_in(r, region, f * 1.2) for r in refs):
+                    factor = f
+                    break
+        rule = {
+            "label": label,
+            "box": list(region),
+            "factor": factor,
+            "detected_before": detected,
+            "created": datetime.now().isoformat(timespec="seconds"),
+        }
+        self.rules.append(rule)
+        return rule
 
     # ------------------------------------------------------------------ settings
     def set_sensitivity(self, values: dict[str, float]) -> None:
@@ -418,6 +579,10 @@ class QCModel:
         for k, v in values.items():
             if k in METHOD_NAMES:
                 self.sensitivity[k] = float(min(3.0, max(0.25, float(v))))
+        self.save_meta()
+
+    def save_meta(self) -> None:
+        """Writes the settings (sensitivity, camera profile …) of a saved model."""
         if self.path is None:
             return
         if self._legacy:
@@ -438,7 +603,7 @@ class QCModel:
         tmp = path.with_name(path.name + ".tmp")
         shutil.rmtree(tmp, ignore_errors=True)
         (tmp / "refs").mkdir(parents=True)
-        arrays = {"ref_norm": self.ref_norm}
+        arrays: dict[str, Any] = {"ref_norm": self.ref_norm}
         for k, m in self.methods.items():
             _, arr = m.state()
             arrays.update({f"{k}__{a}": v for a, v in arr.items()})
@@ -480,6 +645,8 @@ class QCModel:
             "baseline": self.baseline,
             "sensitivity": self.sensitivity,
             "camera_profile": self.camera_profile,
+            "calibration": self.calibration,
+            "rules": self.rules,
             "accepted": self.accepted,
             "version": self.version,
             "history": self.history,
@@ -490,8 +657,9 @@ class QCModel:
 
     @classmethod
     def load(cls, path: str | Path) -> QCModel:
+        """Loads a saved model (also models of version 1 and 2.0)."""
         path = Path(path)
-        extra: dict = {}
+        extra: dict[str, Any] = {}
         if (path / "recipe.json").exists():  # saved by the full version (format 3)
             extra = json.loads((path / "recipe.json").read_text(encoding="utf-8"))
             if extra.get("channels") != ["main"]:
@@ -503,6 +671,8 @@ class QCModel:
             raise FileNotFoundError(f"No model in {path}")
         meta = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
         loc = _merge(LocalizationConfig(), meta["localization"], strict=False)
+        if "shading_correction" not in meta["localization"]:  # taught before 2.7: global brightness levels
+            loc.shading_correction = False
         mcfg = _merge(MethodConfig(), meta["method_config"], strict=False)
         model = cls(meta["name"], loc, mcfg)
         model.created = meta["created"]
@@ -515,13 +685,15 @@ class QCModel:
         model.sensitivity.update(extra.get("sensitivity") or meta.get("sensitivity") or {})
         model.camera_profile = extra.get("camera_profile", meta.get("camera_profile"))
         model.accepted = list(meta.get("accepted", []))
+        model.calibration = str(meta.get("calibration", ""))
+        model.rules = list(meta.get("rules", []))
         model.version = int(meta.get("version", 1))
         model.history = list(meta.get("history", []))
         with np.load(folder / "arrays.npz") as npz:
             arrays = {k: npz[k] for k in npz.files}
         model.ref_norm = arrays["ref_norm"]
         for k, mmeta in meta["methods"].items():
-            m = M.create(k, mcfg)
+            m = M.create(k, mcfg, px_scale(loc))
             prefix = f"{k}__"
             m.load_state(mmeta, {a[len(prefix) :]: v for a, v in arrays.items() if a.startswith(prefix)})
             model.methods[k] = m
@@ -529,11 +701,13 @@ class QCModel:
         return model
 
     def reference_frames(self) -> list[np.ndarray]:
+        """The reference images the model was trained with."""
         if self._ref_frames is not None:
             return list(self._ref_frames)
         if self._refs_dir is None or not self._refs_dir.exists():
             return []
-        return [cv2.imread(str(p)) for p in sorted(self._refs_dir.glob("*.png"))]
+        images = (cv2.imread(str(p)) for p in sorted(self._refs_dir.glob("*.png")))
+        return [img for img in images if img is not None]
 
     # ------------------------------------------------------------------ info
     def warnings(self) -> list[str]:
@@ -578,7 +752,8 @@ class QCModel:
             out.append(f"Inconsistent hole count in reference(s) {numbers(geo['inconsistent_references'])}.")
         return out
 
-    def summary(self) -> dict:
+    def summary(self) -> dict[str, Any]:
+        """Short description for the UI (name, references, methods, sensitivity, version)."""
         return {
             "name": self.name,
             "slug": self.slug,
@@ -595,10 +770,12 @@ class QCModel:
             "accepted": len(self.accepted),
             "version": self.version,
             "history": self.history,
+            "rules": self.rules,
         }
 
 
 def has_previous(path: Path) -> bool:
+    """Has the model a previous version (undo of the last update possible)?"""
     return (path / PREVIOUS / "meta.json").exists()
 
 
@@ -629,7 +806,8 @@ def model_path(models_dir: str | Path, slug: str) -> Path | None:
     return p
 
 
-def list_models(models_dir: str | Path) -> list[dict]:
+def list_models(models_dir: str | Path) -> list[dict[str, Any]]:
+    """Summaries of all models in ``models_dir`` (unreadable folders are skipped)."""
     out = []
     for p in sorted(Path(models_dir).glob("*")):
         if p.suffix in (".tmp", ".old", ".swap") or model_path(models_dir, p.name) is None:
