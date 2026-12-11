@@ -57,6 +57,17 @@ class CameraSource:
     crop: tuple[float, ...] = (0.0, 0.0, 1.0, 1.0)  # current sensor crop (x, y, w, h as fractions of the sensor)
     last_metadata: Mapping[str, Any] = MappingProxyType({})  # read-only default; sources set their own
 
+    def set_fps(self, fps: float) -> None:
+        """Changes the target capture rate when the camera source supports it."""
+        raise NotImplementedError
+
+    def set_fps(self, fps: float) -> None:
+        """Pi camera: update the frame-rate control without restarting the web UI."""
+        fps = float(fps)
+        if not 1.0 <= fps <= 60.0:
+            raise ValueError("Camera FPS must be between 1 and 60.")
+        self.cam.set_controls({"FrameRate": fps})
+
     def set_exposure(self, exposure_us: int, gain: float) -> None:
         """Fixed exposure time (µs) and analogue gain."""
         raise NotImplementedError
@@ -352,6 +363,13 @@ class SimulatorSource(CameraSource):
     # ---- simulated camera controls ----
     can_control = True
     NOMINAL = 4000.0
+
+    def set_fps(self, fps: float) -> None:
+        """Simulator: frame pacing reads cfg.fps on every frame."""
+        fps = float(fps)
+        if not 1.0 <= fps <= 60.0:
+            raise ValueError("Camera FPS must be between 1 and 60.")
+        self.cfg.fps = fps
 
     def set_exposure(self, exposure_us: int, gain: float) -> None:
         """Simulator: brightness scales with exposure × gain."""
