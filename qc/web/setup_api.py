@@ -92,6 +92,19 @@ def belt_axis() -> ResponseReturnValue:
     return ok()
 
 
+@bp.post("/camera-fps")
+def camera_fps() -> ResponseReturnValue:
+    """Set the camera target FPS live; optionally save it to config.json."""
+    d = body()
+    try:
+        fps = float(d.get("fps"))
+    except (TypeError, ValueError):
+        raise ValueError("FPS must be a number.") from None
+    save = bool(d.get("save_to_config"))
+    system().set_fps(fps, save)
+    return ok(fps=fps, saved=save)
+
+
 @bp.post("/trigger-mode")
 def trigger_mode() -> ResponseReturnValue:
     """When the picture is taken: while the part passes, or when it rests in the centre."""
