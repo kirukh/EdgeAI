@@ -11,7 +11,6 @@ fresh teach-in with the desired acquisition/working resolution.
 from __future__ import annotations
 
 import json
-from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -19,7 +18,6 @@ from typing import Any
 from flask import Blueprint, jsonify, request
 from flask.typing import ResponseReturnValue
 
-from ..config import AppConfig
 from ..model import QCModel
 from .operator_api import auth, body, ok, system
 
