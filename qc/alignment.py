@@ -121,7 +121,10 @@ def _parts_inside(
 def detect_part(gray: np.ndarray, cfg: LocalizationConfig) -> PartDetection | None:
     """Finds the part: the largest object that lies completely inside the image, otherwise the
     largest object (part entering or leaving the image → ``complete`` is False). Or ``None``."""
-    blur = cv2.GaussianBlur(gray, (5, 5), 0)
+    blur_size = int(cfg.detection_blur)
+    if blur_size < 0 or (blur_size and blur_size % 2 == 0) or blur_size == 2:
+        raise ValueError("localization.detection_blur must be 0 or an odd kernel size >= 3")
+    blur = gray if blur_size == 0 else cv2.GaussianBlur(gray, (blur_size, blur_size), 0)
     t, _ = cv2.threshold(blur, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
     m, min_area = cfg.border_margin_px, cfg.min_part_area_ratio * gray.shape[0] * gray.shape[1]
 
