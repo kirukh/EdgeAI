@@ -74,3 +74,13 @@ CI can validate code and synthetic regressions. It cannot prove real manufacturi
 - Inspection CSV logs now include contrast, background level, aligned part area, sharpness and clipped-pixel percentage.
 - These metrics were already calculated internally; the branch now preserves them in the inspection log and exposes them in result dictionaries.
 - This is intended to make later false alarms/missed defects diagnosable instead of treating every error as an algorithm problem.
+
+
+### UX-002 – Per-part Tuning Lab / recipe management
+- Added a PIN-protected browser tuning area with a separate recipe for every taught part type.
+- Runtime parameters can be changed and persisted without retraining: detection blur, diff blur/threshold/area, geometry tolerances, edge tolerances, PCA thresholds and method stand-alone levels.
+- Learned representation changes (Diff/PCA representation and decision rule) automatically rebuild the selected recipe from its stored good references.
+- Working resolution is intentionally protected on an existing model. A higher resolution cannot be reconstructed from already downsampled reference images; changing it therefore requires a fresh teach-in at the desired resolution.
+- Added experiment snapshots with TP/TN/FP/FN, runtime and operator comments so real-part tuning can be compared quantitatively.
+- The model folder remains the source of truth for the recipe, so per-part settings survive restart and model selection.
+- The structure follows the industrial concept of part-specific recipes/variants rather than one global threshold set.
