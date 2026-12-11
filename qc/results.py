@@ -31,6 +31,7 @@ from .visualize import encode_jpg
 # new columns are appended at the end, so logs written by older versions stay readable
 LOG_HEADER = [
     "time", "model", "result", "defects", "duration_ms", "image", "ground_truth", "image_id", "shots", "model_version",
+    "contrast", "background", "area", "sharpness", "clipped_pct",
 ]  # fmt: skip
 FEEDBACK_HEADER = ["time", "image_id", "inspected_at", "model", "result", "supervisor", "outcome", "model_version"]
 OUTCOME_TEXT = {
@@ -165,6 +166,11 @@ class ResultStore:
                 res.image_id,
                 "/".join(res.shots),
                 res.model_version,
+                res.measurements.get("contrast", ""),
+                res.measurements.get("background", ""),
+                res.measurements.get("area", ""),
+                res.measurements.get("sharpness", ""),
+                res.measurements.get("clipped", ""),
             ],
         )
         return marked, original
