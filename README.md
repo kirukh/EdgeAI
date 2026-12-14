@@ -12,11 +12,12 @@ comparison and unsupervised machine learning; for NOK parts the defect is named 
 | **README** (this file) | What the system does and how it works |
 | [**Installation guide**](docs/INSTALL.md) | Step by step from a new Raspberry Pi (or a laptop) to the first inspected part – no previous knowledge needed |
 | [**Developer guide**](docs/DEVELOPER_GUIDE.md) | How the code is organised, how the project developed, how to change it safely |
+| [**Outlook**](docs/OUTLOOK.md) | Where the project can go next: validation, production readiness, better inspection, ideas for theses |
 | [**CHANGELOG**](CHANGELOG.md) | Every version with its changes and measurements |
 
 **Status:** version 2.10.2 – the project is paused (December 2026). Developed and tested with a built-in simulator,
 synthetic parts and two Raspberry Pi set-ups (Pi 3 + Camera Module v2, Pi 5 + Logitech C310). The accuracy on real
-parts at a real conveyor has not been measured yet – see the developer guide, *Open tasks*.
+parts at a real conveyor has not been measured yet – see the [outlook](docs/OUTLOOK.md).
 
 ## Two levels of operation
 
@@ -243,8 +244,7 @@ Photometric normalisation beats raw grayscale (98 % vs. 82 %). Backlight gives v
 surface defects invisible.
 
 > **Important:** the synthetic defects are pronounced and self-modelled. The 100 % values only show that the
-> pipeline works, not how well it performs on real parts. Repeat the evaluation with real photos, including
-> borderline defects: small offsets, slightly wrong diameters, fine scratches.
+> pipeline works, not how well it performs on real parts. How to measure that: [outlook, section 2](docs/OUTLOOK.md#2-priority-1--validate-on-real-parts).
 
 ## Teaching a new part type
 
@@ -434,7 +434,7 @@ it).
 
 **Known limits (by design for a student project):** the operator level has no login and the server speaks plain
 HTTP – anyone on the same network can start/stop the inspection or teach in a part. Run it on an isolated network
-(or set `QC_TOKEN`); for production use, add HTTPS (reverse proxy) and user accounts.
+(or set `QC_TOKEN`). What production use would need: [outlook, section 3](docs/OUTLOOK.md#3-priority-2--ready-for-a-real-production-line).
 
 ## Robustness
 
@@ -487,7 +487,7 @@ a message that names the entry. Start with another file: `qc --config other.json
 main.py                    entry point (python main.py …) – the commands are in qc/cli.py
 config.example.json        every setting with its default – template for config.json
 pyproject.toml             dependencies and tool settings (pytest, coverage, ruff, mypy)
-docs/                      INSTALL.md (installation guide), DEVELOPER_GUIDE.md, screenshots
+docs/                      INSTALL.md (installation guide), DEVELOPER_GUIDE.md, OUTLOOK.md, screenshots
 .github/workflows/ci.yml   CI: format, lint, types and tests on every push to main and every pull request
 qc/config.py               all parameters (dataclasses, overridable via config.json, validated)
 qc/camera.py               camera interface, Pi camera, image folder, simulator

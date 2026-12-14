@@ -8,7 +8,7 @@ why it looks the way it does, and how to change it safely**.
 `mypy --strict` report no findings. Everything was developed and tested with the built-in simulator and synthetic
 parts; the Raspberry Pi set-ups (Pi 3 + Camera Module v2, Pi 5 + Logitech C310) were used for the camera code and
 timing. **The accuracy on real parts at a real conveyor still has to be measured** – that is the most important open
-task (see [Open tasks](#9-open-tasks-and-ideas)).
+task (see the [outlook](OUTLOOK.md)).
 
 Contents:
 1. [The task](#1-the-task)
@@ -271,12 +271,5 @@ Develop on the laptop with the simulator; copy to the Pi only for camera, timing
 
 ## 9. Open tasks and ideas
 
-1. **Measure the accuracy on real parts** (most important). Collect labelled photos (`test/ok`, `test/nok/<defect>`)
-   from the real set-up, including borderline defects, and run `qc evaluate --train <good> --test <test>`. The 100 %
-   detection rates in the README are synthetic and only show that the pipeline works.
-2. **Tune the per-part recipes** with the Tuning Lab on real parts and record each run in the experiment log.
-3. **Reject output:** GPIO outputs (reject flap, signal lamp) were removed in 2.0 – a real line needs them again.
-4. **Security for production:** user accounts and HTTPS (reverse proxy); today the operator level has no login.
-5. **Speed on the Pi 3:** most time is spent in the alignment; `localization.rotation_search: "flip"` is the big
-   lever when parts arrive roughly oriented.
-6. **Parts that can lie on either side** need one model per side today; an automatic side detection would help.
+All open tasks, improvements and ideas – with effort estimates, technical debt, thesis topics and a suggested
+order – are collected in one place: the [outlook](OUTLOOK.md).
