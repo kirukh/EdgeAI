@@ -32,7 +32,10 @@ LABELS = {
 
 
 class DriftMonitor:
-    """Image quality (contrast, background, part size, sharpness) of the last parts compared with the learning phase."""
+    """Image quality of the last parts compared with the learning phase.
+
+    Watches contrast, background, part size and sharpness.
+    """
 
     def __init__(self, cfg: DriftConfig):
         self.cfg = cfg
@@ -60,7 +63,8 @@ class DriftMonitor:
             return f"{cur - ref:+.1f} % of the part", cur - ref > c.clipped_tol
         rel = (cur - ref) / ref if ref else 0.0
         limit = {"contrast": c.contrast_tol, "area": c.area_tol, "sharpness": c.sharpness_tol}[key]
-        bad = rel < -limit if key == "sharpness" else abs(rel) > limit  # sharper is never a problem
+        # sharper is never a problem
+        bad = rel < -limit if key == "sharpness" else abs(rel) > limit
         return f"{rel * 100:+.1f} %", bad
 
     def state(self) -> dict[str, Any]:

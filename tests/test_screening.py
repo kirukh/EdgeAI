@@ -17,7 +17,12 @@ from qc.model import QCModel
 
 def shots(rng, n, defect=None, part_type="A", lighting="front", any_angle=False):
     return [
-        S.compose(S.make_part(part_type, defect, rng), S.random_pose(rng, any_angle=any_angle), lighting, rng=rng)
+        S.compose(
+            S.make_part(part_type, defect, rng),
+            S.random_pose(rng, any_angle=any_angle),
+            lighting,
+            rng=rng,
+        )
         for _ in range(n)
     ]
 
@@ -29,13 +34,19 @@ def excluded(model: QCModel) -> list[int]:
 @pytest.fixture(scope="module")
 def test_parts():
     rng = np.random.default_rng(99)
-    return {"ok": shots(rng, 15), "scratch": shots(rng, 10, "scratch"), "position": shots(rng, 10, "position")}
+    return {
+        "ok": shots(rng, 15),
+        "scratch": shots(rng, 10, "scratch"),
+        "position": shots(rng, 10, "position"),
+    }
 
 
 @pytest.mark.parametrize("bad", ["scratch", "position", "stain", "missing", "corner"])
 def test_defective_reference_is_left_out(bad, test_parts):
     rng = np.random.default_rng(7)
-    model = QCModel.train("t", shots(rng, 14) + shots(rng, 1, bad), LocalizationConfig(), MethodConfig())
+    model = QCModel.train(
+        "t", shots(rng, 14) + shots(rng, 1, bad), LocalizationConfig(), MethodConfig()
+    )
     assert excluded(model) == [14], model.report["references_excluded"]
     assert model.report["references_used"] == 14
     assert len(model.reference_frames()) == 14  # the bad part is not stored as reference
@@ -54,7 +65,9 @@ def test_without_screening_the_model_goes_blind(test_parts):
     model = QCModel.train("t", train, LocalizationConfig(), MethodConfig(screen_references=False))
     assert excluded(model) == []
     assert model.methods["diff"].min_area > 300
-    assert sum(model.inspect(f, visualize=False).status == "NOK" for f in test_parts["scratch"]) <= 2
+    assert (
+        sum(model.inspect(f, visualize=False).status == "NOK" for f in test_parts["scratch"]) <= 2
+    )
 
 
 def test_two_defective_references_are_both_found():
@@ -79,16 +92,23 @@ def test_clean_teach_in_excludes_nothing(part_type, lighting, any_angle):
     for seed in range(2):
         rng = np.random.default_rng(1000 * seed + ord(part_type))
         model = QCModel.train(
-            "t", shots(rng, 15, None, part_type, lighting, any_angle), LocalizationConfig(), MethodConfig()
+            "t",
+            shots(rng, 15, None, part_type, lighting, any_angle),
+            LocalizationConfig(),
+            MethodConfig(),
         )
         assert excluded(model) == [], model.report["references_excluded"]
 
 
 def test_too_many_odd_references_are_reported_not_excluded():
-    """If many references stand out, the cause is the setup (light, focus …), not single parts:
-    nothing is excluded, the supervisor gets a warning."""
+    """If many references stand out, the cause is the setup (light, focus …), not single parts.
+
+    Nothing is excluded, the supervisor gets a warning.
+    """
     rng = np.random.default_rng(9)
-    model = QCModel.train("t", shots(rng, 10) + shots(rng, 5, "position"), LocalizationConfig(), MethodConfig())
+    model = QCModel.train(
+        "t", shots(rng, 10) + shots(rng, 5, "position"), LocalizationConfig(), MethodConfig()
+    )
     assert model.report["references_excluded"] == []
     assert {e["index"] for e in model.report["references_suspect"]} >= {10, 11, 12, 13, 14}
     assert any("differ from the other good parts" in w for w in model.warnings())
@@ -96,6 +116,8 @@ def test_too_many_odd_references_are_reported_not_excluded():
 
 def test_warning_names_the_excluded_reference():
     rng = np.random.default_rng(7)
-    model = QCModel.train("t", shots(rng, 14) + shots(rng, 1, "missing"), LocalizationConfig(), MethodConfig())
+    model = QCModel.train(
+        "t", shots(rng, 14) + shots(rng, 1, "missing"), LocalizationConfig(), MethodConfig()
+    )
     w = [x for x in model.warnings() if "left out" in x]
     assert w and "Reference image(s) 15 " in w[0]

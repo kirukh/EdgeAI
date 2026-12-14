@@ -1,4 +1,7 @@
-"""``pca`` – machine learning: PCA subspace of the good parts, the reconstruction error is the anomaly score."""
+"""``pca`` – machine learning.
+
+PCA subspace of the good parts, the reconstruction error is the anomaly score.
+"""
 
 from __future__ import annotations
 
@@ -23,7 +26,10 @@ from .base import (
 
 
 class PCAMethod(Method):
-    """Machine learning: PCA subspace of the good parts; the reconstruction error is the anomaly score."""
+    """Machine learning.
+
+    PCA subspace of the good parts; the reconstruction error is the anomaly score.
+    """
 
     name = "pca"
 
@@ -47,7 +53,9 @@ class PCAMethod(Method):
         k = min(k, max(1, len(data) - 2))
         return mean, vt[:k].astype(np.float32)
 
-    def _residual(self, v: np.ndarray, mean: np.ndarray, comps: np.ndarray, size: tuple[int, int]) -> np.ndarray:
+    def _residual(
+        self, v: np.ndarray, mean: np.ndarray, comps: np.ndarray, size: tuple[int, int]
+    ) -> np.ndarray:
         c = v - mean
         r = c - (c @ comps.T) @ comps if len(comps) else c
         rmap = np.abs(r.reshape(size[1], size[0]))
@@ -60,7 +68,10 @@ class PCAMethod(Method):
         return rmap if self.accept_res is None else np.maximum(rmap - self.accept_res, 0)
 
     def fit(self, samples: list[AlignedPart], accepted: Collection[int] = ()) -> None:
-        """PCA basis of the good parts; threshold from leave-one-out; tolerance map of accepted parts."""
+        """PCA basis of the good parts.
+
+        Threshold from leave-one-out; tolerance map of accepted parts.
+        """
         normal, acc = split_accepted(len(samples), accepted)
         vecs = [self._vec(s) for s in samples]
         self.size = vecs[0][1]
@@ -75,12 +86,21 @@ class PCAMethod(Method):
                 loo.append(float(self._residual(X[i], m, c, self.size).max()))
         self.suspects = {}
         if loo:
-            # ML alone is less certain than geometry/comparison → same stand-alone level as in decide()
+            # ML alone is less certain than geometry or the image comparison: the same
+            # stand-alone level as in model.decide applies
             for i in robust_outliers(
-                loo, self.cfg.pca_margin * float(np.median(loo)), self.cfg.screen_k, self.cfg.pca_standalone
+                loo,
+                self.cfg.pca_margin * float(np.median(loo)),
+                self.cfg.screen_k,
+                self.cfg.pca_standalone,
             ):
-                self._flag(normal[i], f"ML anomaly compared with the other references (residual {loo[i]:.3f})")
-            self.threshold = max(self.cfg.pca_margin * float(max(loo)), float(np.mean(loo) + 4 * np.std(loo)))
+                self._flag(
+                    normal[i],
+                    f"ML anomaly compared with the other references (residual {loo[i]:.3f})",
+                )
+            self.threshold = max(
+                self.cfg.pca_margin * float(max(loo)), float(np.mean(loo) + 4 * np.std(loo))
+            )
         else:
             self.threshold = self.cfg.pca_residual_threshold
         if acc:  # accepted deviations are tolerated where they are – the global threshold stays
@@ -93,10 +113,17 @@ class PCAMethod(Method):
             "threshold": round(self.threshold, 4),
         }
 
-    def score(self, s: AlignedPart, sens: float = 1.0, mm_per_px: float | None = None) -> MethodResult:
+    def score(
+        self,
+        s: AlignedPart,
+        sens: float = 1.0,
+        mm_per_px: float | None = None,  # noqa: ARG002 - same signature as the other methods
+    ) -> MethodResult:
         """Reconstruction error map; regions above the threshold are ML anomalies."""
         v, _ = self._vec(s)
-        rmap = self._effective(self._residual(v.ravel().astype(np.float32), self.mean, self.comps, self.size))
+        rmap = self._effective(
+            self._residual(v.ravel().astype(np.float32), self.mean, self.comps, self.size)
+        )
         thr = self.threshold / max(float(sens), 1e-3)
         score = float(rmap.max()) / thr
         h, w = s.gray.shape
@@ -115,13 +142,22 @@ class PCAMethod(Method):
                     )
                 )
             if not defects:
-                defects.append(Defect("ANOMALY", self.name, bbox_from_mask(big >= np.max(big) * 0.9), "", score))
+                defects.append(
+                    Defect(
+                        "ANOMALY", self.name, bbox_from_mask(big >= np.max(big) * 0.9), "", score
+                    )
+                )
         heat = np.clip(big / (2 * thr), 0, 1).astype(np.float32)
         res = MethodResult(self.name, bool(score < 1.0), float(score), defects, heat)
         res.measurements = [
-            {"feature": "Overall appearance (ML)", "kind": "score", "value": round(float(rmap.max()), 4),
-             "tol": round(float(thr), 4), "status": "ok" if score < 1.0 else "anomaly"}
-        ]  # fmt: skip
+            {
+                "feature": "Overall appearance (ML)",
+                "kind": "score",
+                "value": round(float(rmap.max()), 4),
+                "tol": round(float(thr), 4),
+                "status": "ok" if score < 1.0 else "anomaly",
+            }
+        ]
         return res
 
     def state(self) -> tuple[dict[str, Any], dict[str, np.ndarray]]:

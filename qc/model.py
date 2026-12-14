@@ -13,7 +13,6 @@ setup. It is stored as a folder and can be selected again later::
 from __future__ import annotations
 
 import json
-import os
 import re
 import shutil
 import time
@@ -51,14 +50,18 @@ PREVIOUS = "previous"  # the version before the last update (one-step undo)
 
 
 class TrainingError(RuntimeError):
-    """Training not possible (too few usable references, unsupported model) – the message is shown to the user."""
+    """Training not possible (too few usable references, unsupported model).
 
-    pass
+    The message is shown to the user.
+    """
 
 
 @dataclass
 class InspectionResult:
-    """Inspection result of one image (or the majority vote of several) with defects, scores and marked images."""
+    """Inspection result of one image (or the majority vote of several).
+
+    Holds the defects, the scores and the marked images.
+    """
 
     status: str  # "OK" | "NOK" | "NO_PART"
     model: str
@@ -71,14 +74,17 @@ class InspectionResult:
     image_id: str = ""
     model_version: int = 1
     ground_truth: str | None = None  # simulator/image folder only
-    measurements: dict[str, Any] = field(default_factory=dict[str, Any])  # image quality (drift monitor)
+    # image quality (drift monitor)
+    measurements: dict[str, Any] = field(default_factory=dict[str, Any])
     shots: list[str] = field(default_factory=list[Any])  # status of each shot (majority vote)
     worst: float = 0.0  # highest decisive score (picks the representative shot)
     unsure: bool = False  # close to the limit – a second look is recommended (inspection.assess)
-    margin: float = 0.0  # highest score relative to its decision level (1.0 = exactly at the limit)
+    # highest score relative to its decision level (1.0 = exactly at the limit)
+    margin: float = 0.0
     reason: str = ""  # short plain-language reason (defects, or what is close to the limit)
     part_id: int | None = None  # number in the parts database
-    rule_hit: bool = False  # a defect type marked by hand was found (a definite NOK, never "unsure")
+    # a defect type marked by hand was found (a definite NOK, never "unsure")
+    rule_hit: bool = False
     mm_per_px: float | None = None  # scale of the measurements (None = only pixels)
 
     @property
@@ -110,7 +116,10 @@ class InspectionResult:
 
 
 def px_scale(loc: LocalizationConfig) -> float:
-    """Working resolution relative to 640 px – the pixel settings of the methods are given for 640 px."""
+    """Working resolution relative to 640 px.
+
+    The pixel settings of the methods are given for 640 px.
+    """
     return loc.work_width / 640.0
 
 
@@ -144,8 +153,11 @@ def decide(results: list[M.MethodResult], cfg: MethodConfig) -> tuple[bool, list
 
 
 def merge_defects(results: list[M.MethodResult]) -> list[M.Defect]:
-    """Defects of the decisive methods; reports of the same location are merged
-    (geometry first – it gives the most specific description)."""
+    """Defects of the decisive methods.
+
+    Reports of the same location are merged (geometry first – it gives the most specific
+    description).
+    """
     shown: list[M.Defect] = []
     priority = {"geometry": 0, "edge": 1, "diff": 2, "pca": 3}
     for r in sorted(results, key=lambda r: priority.get(r.method, 9)):
@@ -158,19 +170,27 @@ def merge_defects(results: list[M.MethodResult]) -> list[M.Defect]:
 
 
 RULE_PAD = 6  # a defect counts for a marked region if its box comes this close (canvas px)
-RULE_FACTORS = (1.15, 1.3, 1.5, 1.75, 2.0, 2.5, 3.0, 4.0)  # tried sensitivity increases for a marked region
+# tried sensitivity increases for a marked region
+RULE_FACTORS = (1.15, 1.3, 1.5, 1.75, 2.0, 2.5, 3.0, 4.0)
 
 
 def _overlaps(a: tuple[int, ...], b: tuple[int, ...], pad: int = 0) -> bool:
     """Do two boxes (x, y, w, h) overlap (``pad`` px of tolerance)?"""
     return (
-        a[0] - pad < b[0] + b[2] and b[0] - pad < a[0] + a[2] and a[1] - pad < b[1] + b[3] and b[1] - pad < a[1] + a[3]
+        a[0] - pad < b[0] + b[2]
+        and b[0] - pad < a[0] + a[2]
+        and a[1] - pad < b[1] + b[3]
+        and b[1] - pad < a[1] + a[3]
     )
 
 
-def _name_defects(shown: list[M.Defect], marked: list[M.Defect], rules: list[dict[str, Any]]) -> list[M.Defect]:
-    """Defects inside a hand-marked region get its name; defects only found by the stricter check
-    of a region are added (once per place)."""
+def _name_defects(
+    shown: list[M.Defect], marked: list[M.Defect], rules: list[dict[str, Any]]
+) -> list[M.Defect]:
+    """Defects inside a hand-marked region get its name.
+
+    Defects only found by the stricter check of a region are added (once per place).
+    """
     out = []
     for d in shown:
         rule = next((r for r in rules if _overlaps(d.bbox, tuple(r["box"]), RULE_PAD)), None)
@@ -191,7 +211,9 @@ def measure(a: AlignedPart) -> dict[str, float]:
     """Image-quality measurements for drift monitoring (lighting, distance, focus)."""
     band = cv2.morphologyEx(a.filled_mask, cv2.MORPH_GRADIENT, np.ones((3, 3), np.uint8)) > 0
     n = np.clip(a.norm, 0, 1.5)
-    g = cv2.magnitude(cv2.Sobel(n, cv2.CV_32F, 1, 0, ksize=3), cv2.Sobel(n, cv2.CV_32F, 0, 1, ksize=3))
+    g = cv2.magnitude(
+        cv2.Sobel(n, cv2.CV_32F, 1, 0, ksize=3), cv2.Sobel(n, cv2.CV_32F, 0, 1, ksize=3)
+    )
     on_part = a.filled_mask > 0
     bright = (a.bgr.max(axis=2) >= CLIPPED) if a.bgr.ndim == 3 else (a.bgr >= CLIPPED)
     return {
@@ -200,7 +222,9 @@ def measure(a: AlignedPart) -> dict[str, float]:
         "area": float(np.count_nonzero(a.filled_mask)),  # changes with camera distance/zoom
         "sharpness": float(np.percentile(g[band], 90)) if band.any() else 0.0,  # focus/motion blur
         # % of the part overexposed (reflections): no edge or surface can be measured there
-        "clipped": 100.0 * int(np.count_nonzero(bright & on_part)) / max(1, int(np.count_nonzero(on_part))),
+        "clipped": 100.0
+        * int(np.count_nonzero(bright & on_part))
+        / max(1, int(np.count_nonzero(on_part))),
     }
 
 
@@ -210,7 +234,9 @@ def slugify(name: str) -> str:
     return s or "model"
 
 
-def _prepare(frame: np.ndarray, loc: LocalizationConfig) -> tuple[np.ndarray, PartDetection | None]:
+def _prepare(
+    frame: np.ndarray, loc: LocalizationConfig
+) -> tuple[np.ndarray, PartDetection | None]:
     work = resize_to_width(frame, loc.work_width)
     return work, detect_part(to_gray(work), loc)
 
@@ -268,7 +294,10 @@ def _training_report(
     mm_per_px: float | None,
     seconds: float,
 ) -> dict[str, Any]:
-    """Training report. All reference indices are indices into the taught-in frames (image number − 1)."""
+    """Training report.
+
+    All reference indices are indices into the taught-in frames (image number − 1).
+    """
     model = fit.model
     report: dict[str, Any] = {
         "references_used": len(fit.aligned),
@@ -278,12 +307,16 @@ def _training_report(
         "train_time_s": round(seconds, 2),
         "references_excluded": [{"index": i, "reasons": r} for i, r in sorted(excluded.items())],
         "references_suspect": [
-            {"index": orig[k], "reasons": r} for k, r in sorted(fit.suspects.items()) if k not in accepted
+            {"index": orig[k], "reasons": r}
+            for k, r in sorted(fit.suspects.items())
+            if k not in accepted
         ],
         "references_accepted": [orig[k] for k in sorted(accepted)],
         "references_flagged_nok": [orig[k] for k in fit.self_nok if k not in accepted],
         "alignment_consistency_min": round(float(min(fit.consistency)), 3),
-        "references_poorly_aligned": [orig[k] for k, c in enumerate(fit.consistency) if c < POOR_ALIGNMENT],
+        "references_poorly_aligned": [
+            orig[k] for k, c in enumerate(fit.consistency) if c < POOR_ALIGNMENT
+        ],
         "methods": {k: m.report for k, m in model.methods.items()},
         "baseline": model.baseline,
         "mm_per_px": mm_per_px,
@@ -304,7 +337,10 @@ class ChannelAnalysis:
 
 
 class QCModel:
-    """A taught part type: alignment reference, inspection methods, sensitivity, camera profile, versions."""
+    """A taught part type.
+
+    Alignment reference, inspection methods, sensitivity, camera profile, versions.
+    """
 
     def __init__(self, name: str, loc_cfg: LocalizationConfig, method_cfg: MethodConfig):
         self.name = name
@@ -324,7 +360,8 @@ class QCModel:
         # Camera settings found by the automatic camera setup (exposure, gain, white balance,
         # focus, zoom/crop, belt axis) – applied when the model is selected.
         self.camera_profile: dict[str, Any] | None = None
-        self.calibration = ""  # stamp of the camera calibration the references were taken with ("" = none)
+        # stamp of the camera calibration the references were taken with ("" = none)
+        self.calibration = ""
         self._ref_frames: list[np.ndarray] | None = None
         self._refs_dir: Path | None = None
         self._legacy = False  # loaded from the full version's folder layout
@@ -333,7 +370,8 @@ class QCModel:
         self.accepted: list[int] = []
         self.version = 1
         self.history: list[dict[str, Any]] = []
-        # Defects marked by hand on example parts (learn_defect): region on the canvas, name, and how
+        # Defects marked by hand on example parts (learn_defect): region on the canvas, name, and
+        # how
         # much stricter the methods check there so that the example is detected
         self.rules: list[dict[str, Any]] = []
 
@@ -381,7 +419,9 @@ class QCModel:
         model.accepted = sorted(acc)
         meas = [measure(a) for a in fit.aligned]
         model.baseline = {k: float(np.median([m[k] for m in meas])) for k in meas[0]}
-        model.report = _training_report(fit, orig, skipped, excluded, acc, mm_per_px, time.time() - t0)
+        model.report = _training_report(
+            fit, orig, skipped, excluded, acc, mm_per_px, time.time() - t0
+        )
         model._ref_frames = [w for w, _ in prepared]
         return model
 
@@ -397,7 +437,8 @@ class QCModel:
         """Alignment + all methods on the prepared references (one training pass)."""
         if len(prepared) < MIN_REFERENCES:
             raise TrainingError(
-                f"Too few usable reference images ({len(prepared)}, at least {MIN_REFERENCES} required)."
+                f"Too few usable reference images ({len(prepared)}, at least {MIN_REFERENCES} "
+                "required)."
             )
         model = cls(name, loc_cfg, method_cfg)
         sizes = np.array([default_canvas(d, loc_cfg.canvas_margin_ratio) for _, d in prepared])
@@ -424,7 +465,9 @@ class QCModel:
             m.fit(aligned, accepted or set())
             model.methods[mname] = m
             for i, why in m.suspects.items():
-                suspects.setdefault(i, []).extend(f"{M.METHOD_LABELS.get(mname, mname)}: {w}" for w in why)
+                suspects.setdefault(i, []).extend(
+                    f"{M.METHOD_LABELS.get(mname, mname)}: {w}" for w in why
+                )
                 if mname != "pca":
                     excludable.add(i)
 
@@ -436,23 +479,33 @@ class QCModel:
 
     # ------------------------------------------------------------------ inspection
     def align(self, frame: np.ndarray) -> AlignedPart | None:
-        """Finds the part in a frame and aligns it to the reference (None if no complete part is visible)."""
+        """Finds the part in a frame and aligns it to the reference.
+
+        Returns None if no complete part is visible.
+        """
         work, det = _prepare(frame, self.loc_cfg)
         if det is None or not det.complete:
             return None
         return align_part(work, det, self.loc_cfg, self.canvas, self.ref_norm)
 
-    def analyze(self, frame: np.ndarray, sensitivity: dict[str, float] | None = None) -> ChannelAnalysis | None:
+    def analyze(
+        self, frame: np.ndarray, sensitivity: dict[str, float] | None = None
+    ) -> ChannelAnalysis | None:
         """Aligns the part and runs all methods (no decision yet)."""
         aligned = self.align(frame)
         if aligned is None:
             return None
         sens = self.sensitivity if sensitivity is None else sensitivity
-        results = [m.score(aligned, sens.get(k, 1.0), self.mm_per_px) for k, m in self.methods.items()]
+        results = [
+            m.score(aligned, sens.get(k, 1.0), self.mm_per_px) for k, m in self.methods.items()
+        ]
         return ChannelAnalysis(aligned, results, measure(aligned))
 
     def inspect(
-        self, frame: np.ndarray, visualize: bool = True, sensitivity: dict[str, float] | None = None
+        self,
+        frame: np.ndarray,
+        visualize: bool = True,
+        sensitivity: dict[str, float] | None = None,
     ) -> InspectionResult:
         """One image → OK / NOK / NO_PART. ``sensitivity`` overrides the model's own values."""
         t0 = time.perf_counter()
@@ -460,7 +513,11 @@ class QCModel:
         an = self.analyze(frame, sensitivity)
         if an is None:
             return InspectionResult(
-                "NO_PART", self.name, ts, (time.perf_counter() - t0) * 1000, model_version=self.version
+                "NO_PART",
+                self.name,
+                ts,
+                (time.perf_counter() - t0) * 1000,
+                model_version=self.version,
             )
         ok, decisive = decide(an.results, self.method_cfg)
         shown = merge_defects(decisive)
@@ -500,8 +557,10 @@ class QCModel:
     def _rule_defects(
         self, aligned: AlignedPart, results: list[M.MethodResult], sens: dict[str, float]
     ) -> list[M.Defect]:
-        """Defects inside the regions of the hand-marked defect types, checked with the stricter
-        sensitivity learned for each region (``factor``)."""
+        """Defects inside the regions of the hand-marked defect types.
+
+        Checked with the stricter sensitivity learned for each region (``factor``).
+        """
         found: list[M.Defect] = []
         for rule in self.rules:
             f = float(rule.get("factor") or 0.0)
@@ -517,28 +576,33 @@ class QCModel:
                     for d in m.score(aligned, sens.get(k, 1.0) * f, self.mm_per_px).defects
                 ]
             )
-            for d in pool:
-                if _overlaps(d.bbox, box, RULE_PAD):
-                    found.append(replace(d, name=str(rule["label"])))
+            found += [
+                replace(d, name=str(rule["label"]))
+                for d in pool
+                if _overlaps(d.bbox, box, RULE_PAD)
+            ]
         return found
 
     def _found_in(self, aligned: AlignedPart, box: tuple[int, ...], factor: float) -> bool:
-        """Does any method report a defect overlapping ``box`` with the sensitivity × ``factor``?"""
+        """Does a method report a defect in ``box`` when sensitivity is raised by ``factor``?"""
         for k, m in self.methods.items():
             res = m.score(aligned, self.sensitivity.get(k, 1.0) * factor, self.mm_per_px)
             if any(_overlaps(d.bbox, box, RULE_PAD) for d in res.defects):
                 return True
         return False
 
-    def learn_defect(self, frame: np.ndarray, box: tuple[float, float, float, float], label: str) -> dict[str, Any]:
+    def learn_defect(
+        self, frame: np.ndarray, box: tuple[float, float, float, float], label: str
+    ) -> dict[str, Any]:
         """A defect marked by hand on an example part: ``box`` (x, y, w, h) in the working image.
 
-        The region is transferred onto the canvas of the part type. Then the smallest increase of the
-        sensitivity IN THAT REGION is searched at which the example is detected while none of the
-        good references shows a defect there even with 20 % more sensitivity. Elsewhere the part is
-        checked as before. If no such increase exists the defect cannot be told apart from the normal
-        variation of the good parts (with this camera and light) – it is then only used to name
-        defects found there."""
+        The region is transferred onto the canvas of the part type. Then the smallest increase of
+        the sensitivity IN THAT REGION is searched at which the example is detected while none of
+        the good references shows a defect there even with 20 % more sensitivity. Elsewhere the
+        part is checked as before. If no such increase exists the defect cannot be told apart from
+        the normal variation of the good parts (with this camera and light) – it is then only used
+        to name defects found there.
+        """
         label = label.strip()
         if not label:
             raise ValueError("Please give the defect a name.")
@@ -560,7 +624,9 @@ class QCModel:
         factor = 1.0 if detected else 0.0
         if not detected:
             for f in RULE_FACTORS:
-                if self._found_in(aligned, region, f) and not any(self._found_in(r, region, f * 1.2) for r in refs):
+                if self._found_in(aligned, region, f) and not any(
+                    self._found_in(r, region, f * 1.2) for r in refs
+                ):
                     factor = f
                     break
         rule = {
@@ -591,14 +657,21 @@ class QCModel:
             self._write_meta(self.path)
 
     # ------------------------------------------------------------------ persistence
-    def save(self, models_dir: str | Path, keep_previous: bool = False, keep_side_data: bool = True) -> Path:
+    def save(
+        self, models_dir: str | Path, keep_previous: bool = False, keep_side_data: bool = True
+    ) -> Path:
         """Saves to ``models_dir/<slug>``; an existing model with the same name is replaced."""
         return self.save_to(Path(models_dir) / slugify(self.name), keep_previous, keep_side_data)
 
-    def save_to(self, path: Path, keep_previous: bool = False, keep_side_data: bool = True) -> Path:
-        """Writes the model atomically. ``keep_previous``: the replaced version is kept in
-        ``previous/`` (undo). ``keep_side_data``: accepted/known defective parts of the part type
-        (``SIDE_FOLDERS``) are carried over – a new teach-in starts without them."""
+    def save_to(
+        self, path: Path, keep_previous: bool = False, keep_side_data: bool = True
+    ) -> Path:
+        """Writes the model atomically.
+
+        ``keep_previous``: the replaced version is kept in ``previous/`` (undo).
+        ``keep_side_data``: accepted/known defective parts of the part type (``SIDE_FOLDERS``) are
+        carried over – a new teach-in starts without them.
+        """
         refs = self.reference_frames()  # read before the folder is replaced
         tmp = path.with_name(path.name + ".tmp")
         shutil.rmtree(tmp, ignore_errors=True)
@@ -615,21 +688,28 @@ class QCModel:
         old = path.with_name(path.name + ".old")
         shutil.rmtree(old, ignore_errors=True)
         if path.exists():
-            os.replace(path, old)
-        os.replace(tmp, path)
+            path.replace(old)
+        tmp.replace(path)
         if old.exists():
             if keep_side_data:
                 for side in SIDE_FOLDERS:
                     if (old / side).exists():
-                        os.replace(old / side, path / side)
-            shutil.rmtree(old / PREVIOUS, ignore_errors=True)  # one step of undo is kept, not a chain
+                        (old / side).replace(path / side)
+            # one step of undo is kept, not a chain
+            shutil.rmtree(old / PREVIOUS, ignore_errors=True)
             if keep_previous and (old / "meta.json").exists():
-                os.replace(old, path / PREVIOUS)
+                old.replace(path / PREVIOUS)
             shutil.rmtree(old, ignore_errors=True)
-        self._ref_frames, self.path, self._refs_dir, self._legacy = refs, path, path / "refs", False
+        self._ref_frames, self.path, self._refs_dir, self._legacy = (
+            refs,
+            path,
+            path / "refs",
+            False,
+        )
         return path
 
     def _write_meta(self, folder: Path) -> None:
+        """Write meta.json: everything about the model except the arrays."""
         meta = {
             "format": FORMAT,
             "name": self.name,
@@ -653,7 +733,7 @@ class QCModel:
         }
         tmp = folder / "meta.json.tmp"
         tmp.write_text(json.dumps(meta, indent=2, ensure_ascii=False), encoding="utf-8")
-        os.replace(tmp, folder / "meta.json")
+        tmp.replace(folder / "meta.json")
 
     @classmethod
     def load(cls, path: str | Path) -> QCModel:
@@ -663,7 +743,9 @@ class QCModel:
         if (path / "recipe.json").exists():  # saved by the full version (format 3)
             extra = json.loads((path / "recipe.json").read_text(encoding="utf-8"))
             if extra.get("channels") != ["main"]:
-                raise TrainingError(f"“{extra.get('name')}” is a dual-light model – teach the part in again.")
+                raise TrainingError(
+                    f"“{extra.get('name')}” is a dual-light model – teach the part in again."
+                )
             folder = path / "channels" / "main"
         elif (path / "meta.json").exists():
             folder = path
@@ -671,7 +753,8 @@ class QCModel:
             raise FileNotFoundError(f"No model in {path}")
         meta = json.loads((folder / "meta.json").read_text(encoding="utf-8"))
         loc = _merge(LocalizationConfig(), meta["localization"], strict=False)
-        if "shading_correction" not in meta["localization"]:  # taught before 2.7: global brightness levels
+        # taught before 2.7: global brightness levels
+        if "shading_correction" not in meta["localization"]:
             loc.shading_correction = False
         mcfg = _merge(MethodConfig(), meta["method_config"], strict=False)
         model = cls(meta["name"], loc, mcfg)
@@ -695,7 +778,9 @@ class QCModel:
         for k, mmeta in meta["methods"].items():
             m = M.create(k, mcfg, px_scale(loc))
             prefix = f"{k}__"
-            m.load_state(mmeta, {a[len(prefix) :]: v for a, v in arrays.items() if a.startswith(prefix)})
+            m.load_state(
+                mmeta, {a[len(prefix) :]: v for a, v in arrays.items() if a.startswith(prefix)}
+            )
             model.methods[k] = m
         model.path, model._refs_dir, model._legacy = path, folder / "refs", folder != path
         return model
@@ -721,16 +806,16 @@ class QCModel:
         excl = rep.get("references_excluded", [])
         if excl:
             out.append(
-                f"Reference image(s) {numbers([e['index'] for e in excl])} left out – clearly different from the "
-                f"other good parts, probably defective ({'; '.join(e['reasons'][0] for e in excl[:3])}). "
-                "Check these parts."
+                f"Reference image(s) {numbers([e['index'] for e in excl])} left out – clearly "
+                "different from the other good parts, probably defective "
+                f"({'; '.join(e['reasons'][0] for e in excl[:3])}). Check these parts."
             )
         sus = rep.get("references_suspect", [])
         if sus:
             out.append(
-                f"Reference image(s) {numbers([e['index'] for e in sus])} differ from the other good parts but "
-                f"were kept ({'; '.join(e['reasons'][0] for e in sus[:3])}). If several images are affected, "
-                "check lighting and focus, then teach in again."
+                f"Reference image(s) {numbers([e['index'] for e in sus])} differ from the other "
+                f"good parts but were kept ({'; '.join(e['reasons'][0] for e in sus[:3])}). If "
+                "several images are affected, check lighting and focus, then teach in again."
             )
         if rep.get("references_flagged_nok"):
             out.append(
@@ -739,17 +824,21 @@ class QCModel:
             )
         if rep.get("references_poorly_aligned"):
             out.append(
-                f"Reference image(s) {numbers(rep['references_poorly_aligned'])} could not be aligned "
-                "consistently – remove them and teach in again."
+                f"Reference image(s) {numbers(rep['references_poorly_aligned'])} could not be "
+                "aligned consistently – remove them and teach in again."
             )
         geo = rep.get("methods", {}).get("geometry", {})
         if geo.get("high_scatter_holes"):
             out.append(
-                f"{len(geo['high_scatter_holes'])} hole(s) scatter strongly between the references – the model "
-                "will be insensitive to position errors. Check lighting/contrast and teach in again."
+                f"{len(geo['high_scatter_holes'])} hole(s) scatter strongly between the "
+                "references – the model will be insensitive to position errors. Check "
+                "lighting/contrast and teach in again."
             )
         if geo.get("inconsistent_references"):
-            out.append(f"Inconsistent hole count in reference(s) {numbers(geo['inconsistent_references'])}.")
+            out.append(
+                "Inconsistent hole count in reference(s) "
+                f"{numbers(geo['inconsistent_references'])}."
+            )
         return out
 
     def summary(self) -> dict[str, Any]:
@@ -780,20 +869,23 @@ def has_previous(path: Path) -> bool:
 
 
 def restore_previous(path: Path) -> QCModel:
-    """Undo of the last update: swaps the current and the previous version (so the undo can itself
-    be undone). Accepted and known defective parts stay with the part type."""
+    """Undo of the last update.
+
+    Swaps the current and the previous version (so the undo can itself be undone). Accepted and
+    known defective parts stay with the part type.
+    """
     if not has_previous(path):
         raise ValueError("There is no previous version of this model.")
     swap, old = path.with_name(path.name + ".swap"), path.with_name(path.name + ".old")
     shutil.rmtree(swap, ignore_errors=True)
     shutil.rmtree(old, ignore_errors=True)
-    os.replace(path / PREVIOUS, swap)
+    (path / PREVIOUS).replace(swap)
     for side in SIDE_FOLDERS:
         if (path / side).exists():
-            os.replace(path / side, swap / side)
-    os.replace(path, old)
-    os.replace(swap, path)
-    os.replace(old, path / PREVIOUS)
+            (path / side).replace(swap / side)
+    path.replace(old)
+    swap.replace(path)
+    old.replace(path / PREVIOUS)
     return QCModel.load(path)
 
 

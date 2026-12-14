@@ -1,4 +1,7 @@
-"""Camera calibration: lens distortion, flat field, scale – from synthetic pictures with a known lens."""
+"""Camera calibration.
+
+Lens distortion, flat field, scale – from synthetic pictures with a known lens.
+"""
 
 from __future__ import annotations
 
@@ -22,7 +25,8 @@ def board_view(rvec, tvec, dist=DIST) -> np.ndarray:
     norm = C.undistort_points(pts, K, dist)  # pixel → ideal ray
     r, _ = cv2.Rodrigues(np.asarray(rvec, np.float64))
     m = np.column_stack([r[:, 0], r[:, 1], np.asarray(tvec, np.float64)])
-    plane = np.linalg.solve(m, np.column_stack([norm, np.ones(len(norm))]).T).T  # ray ∩ board plane
+    # ray ∩ board plane
+    plane = np.linalg.solve(m, np.column_stack([norm, np.ones(len(norm))]).T).T
     x, y = plane[:, 0] / plane[:, 2], plane[:, 1] / plane[:, 2]
     inside = (x > -SQ) & (x < 9 * SQ) & (y > -SQ) & (y < 6 * SQ)
     paper = (x > -SQ - 15) & (x < 9 * SQ + 15) & (y > -SQ - 15) & (y < 6 * SQ + 15)
@@ -37,7 +41,9 @@ def poses(n: int, seed: int = 0):
     for i in range(n):
         rvec = rng.uniform(-0.35, 0.35, 3) * np.array([1, 1, 0.5])
         # spread over the whole picture, corners included (as the setup page asks for)
-        tvec = np.array([-112 + rng.uniform(-260, 260), -62 + rng.uniform(-190, 190), 480 + 40 * (i % 3)])
+        tvec = np.array(
+            [-112 + rng.uniform(-260, 260), -62 + rng.uniform(-190, 190), 480 + 40 * (i % 3)]
+        )
         yield rvec, tvec
 
 
@@ -51,10 +57,15 @@ def lens() -> C.LensModel:
 
 
 def test_lens_model_matches_the_real_lens(lens):
-    """Over the whole picture: where the calibrated model and the true lens send each pixel
-    (up to the scale/shift the calibration may choose freely)."""
+    """Over the whole picture.
+
+    Where the calibrated model and the true lens send each pixel (up to the scale/shift the
+    calibration may choose freely).
+    """
     assert lens.rms_px < 0.3
-    assert lens.dist[0] == pytest.approx(DIST[0], abs=0.02) and lens.dist[1] == pytest.approx(DIST[1], abs=0.03)
+    assert lens.dist[0] == pytest.approx(DIST[0], abs=0.02) and lens.dist[1] == pytest.approx(
+        DIST[1], abs=0.03
+    )
     yy, xx = np.mgrid[20:460:10, 20:620:10]
     pts = np.stack([xx.ravel(), yy.ravel()], 1).astype(np.float64)
     truth = C.undistort_points(pts, K, DIST)
@@ -84,7 +95,12 @@ def test_corrected_frames_and_storage(lens, tmp_path):
     corr.lens, corr.mm_per_px = lens, 0.5
     corr.save()
     again = C.FrameCorrection(tmp_path)
-    assert again.lens is not None and again.lens.size == (W, H) and again.mm_per_px == 0.5 and again.stamp
+    assert (
+        again.lens is not None
+        and again.lens.size == (W, H)
+        and again.mm_per_px == 0.5
+        and again.stamp
+    )
     view = board_view([0.1, 0.1, 0], [-100, -70, 540])
     corners = C.find_board(cv2.cvtColor(again.apply(view), cv2.COLOR_BGR2GRAY))
     assert corners is not None
@@ -117,7 +133,12 @@ class FakeCamera:
     can_control = True
 
     def __init__(self, frames):
-        self.frames, self.correction, self.exposure, self.sets = list(frames), None, (8000, 1.0), []
+        self.frames, self.correction, self.exposure, self.sets = (
+            list(frames),
+            None,
+            (8000, 1.0),
+            [],
+        )
 
     def raw(self):
         return self.frames[0] if len(self.frames) == 1 else self.frames.pop(0)
@@ -153,12 +174,14 @@ def test_overexposed_sheet_lowers_the_exposure_for_the_flat_field(tmp_path):
     cal = C.Calibrator(cam, tmp_path, lambda *_: None, lambda n: None)
     with pytest.raises(ValueError, match="overexposed"):
         cal.flat_field()
-    assert cam.sets[:4] == [4000, 2000, 1000, 500] and cam.sets[-1] == 8000  # halved, then restored
+    # halved, then restored
+    assert cam.sets[:4] == [4000, 2000, 1000, 500] and cam.sets[-1] == 8000
 
 
 def test_board_print_has_real_millimetres():
     svg = C.board_svg()
-    assert 'width="297.0mm"' in svg and svg.count("<rect ") == 1 + 35  # page + black squares of 10 × 7
+    # page + black squares of 10 × 7
+    assert 'width="297.0mm"' in svg and svg.count("<rect ") == 1 + 35
 
 
 def test_only_the_resting_shots_are_averaged():

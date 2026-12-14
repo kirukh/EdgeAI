@@ -25,11 +25,15 @@ import numpy as np
 from .camera import IMAGE_EXT, read_image
 from .config import LocalizationConfig, MethodConfig
 from .model import QCModel, TrainingError
+from .synthetic import DEFECTS, CameraEffects, random_shot
 
 
 @dataclass
 class EvalRow:
-    """One configuration of the evaluation: false-alarm rate, detection rate (overall and per defect), time."""
+    """One configuration of the evaluation.
+
+    False-alarm rate, detection rate (overall and per defect), time.
+    """
 
     config: str
     fpr: float
@@ -40,42 +44,35 @@ class EvalRow:
 
 
 def default_grid(base: MethodConfig) -> list[tuple[str, MethodConfig]]:
-    """Configurations compared by ``qc evaluate``: each method with several representations, plus combinations."""
-    grid = [("geometry", replace(base, methods=["geometry"])), ("edge", replace(base, methods=["edge"]))]
-    for r in ["norm", "gray", "clahe", "edges", "scharr", "canny", "binary", "lab_ab", "hsv_s"]:
-        grid.append((f"diff[{r}]", replace(base, methods=["diff"], diff_representation=r)))
+    """Configurations compared by ``qc evaluate``.
 
-    # Controlled blur sweep for the reference-difference method. This is evaluation-only;
-    # the production default remains unchanged in MethodConfig. Small defects can disappear
-    # when the diff map is blurred too strongly.
-    for blur in [1, 3, 5, 7]:
-        grid.append(
-            (
-                f"diff[norm,blur={blur}]",
-                replace(base, methods=["diff"], diff_representation="norm", diff_blur=blur),
-            )
-        )
-    for r in ["norm", "edges", "scharr", "canny", "binary"]:
-        grid.append((f"pca[{r}]", replace(base, methods=["pca"], pca_representation=r)))
-    grid.append(("geometry + diff[norm]", replace(base, methods=["geometry", "diff"], diff_representation="norm")))
-    grid.append(
-        (
-            "geometry + diff[norm] + pca[edges]",
-            replace(base, methods=["geometry", "diff", "pca"], diff_representation="norm", pca_representation="edges"),
-        )
-    )
-    grid.append(
+    Each method with several representations, plus combinations.
+    """
+
+    def cfg(*methods: str, **changes: Any) -> MethodConfig:
+        return replace(base, methods=list(methods), **changes)
+
+    diff_reps = ["norm", "gray", "clahe", "edges", "scharr", "canny", "binary", "lab_ab", "hsv_s"]
+    pca_reps = ["norm", "edges", "scharr", "canny", "binary"]
+    both = {"diff_representation": "norm", "pca_representation": "edges"}
+    return [
+        ("geometry", cfg("geometry")),
+        ("edge", cfg("edge")),
+        *[(f"diff[{r}]", cfg("diff", diff_representation=r)) for r in diff_reps],
+        # Blur sweep of the difference map (evaluation only, the default stays as configured):
+        # small defects can disappear when the map is blurred too strongly.
+        *[
+            (f"diff[norm,blur={b}]", cfg("diff", diff_representation="norm", diff_blur=b))
+            for b in (1, 3, 5, 7)
+        ],
+        *[(f"pca[{r}]", cfg("pca", pca_representation=r)) for r in pca_reps],
+        ("geometry + diff[norm]", cfg("geometry", "diff", diff_representation="norm")),
+        ("geometry + diff[norm] + pca[edges]", cfg("geometry", "diff", "pca", **both)),
         (
             "geometry + edge + diff[norm] + pca[edges]",
-            replace(
-                base,
-                methods=["geometry", "edge", "diff", "pca"],
-                diff_representation="norm",
-                pca_representation="edges",
-            ),
-        )
-    )
-    return grid
+            cfg("geometry", "edge", "diff", "pca", **both),
+        ),
+    ]
 
 
 def load_labeled_folder(test_dir: str | Path) -> list[tuple[np.ndarray, str]]:
@@ -98,7 +95,9 @@ def load_labeled_folder(test_dir: str | Path) -> list[tuple[np.ndarray, str]]:
 
 def load_folder(folder: str | Path) -> list[np.ndarray]:
     """All images of a folder (recursively, sorted by name)."""
-    return [read_image(p) for p in sorted(Path(folder).rglob("*")) if p.suffix.lower() in IMAGE_EXT]
+    return [
+        read_image(p) for p in sorted(Path(folder).rglob("*")) if p.suffix.lower() in IMAGE_EXT
+    ]
 
 
 def evaluate(
@@ -108,7 +107,10 @@ def evaluate(
     loc: LocalizationConfig | None = None,
     progress: Callable[[str], object] | None = print,
 ) -> list[EvalRow]:
-    """Trains every configuration of ``grid`` on ``train`` and measures it on the labelled ``test`` images."""
+    """Trains every configuration of ``grid`` and measures it.
+
+    Training uses ``train``; the measurement uses the labelled ``test`` images.
+    """
     loc = loc or LocalizationConfig()
     labels = sorted({lbl for _, lbl in test if lbl != "ok"})
     rows = []
@@ -133,11 +135,18 @@ def evaluate(
         per = {lbl: float(np.mean(v)) if v else float("nan") for lbl, v in hits.items()}
         all_hits = [h for v in hits.values() for h in v]
         row = EvalRow(
-            name, fp / max(1, n_ok), float(np.mean(all_hits)) if all_hits else float("nan"), per, float(np.mean(times))
+            name,
+            fp / max(1, n_ok),
+            float(np.mean(all_hits)) if all_hits else float("nan"),
+            per,
+            float(np.mean(times)),
         )
         rows.append(row)
         if progress:
-            progress(f"  {name:38s} false alarms {row.fpr * 100:5.1f} %  detection {row.recall * 100:5.1f} %")
+            progress(
+                f"  {name:38s} false alarms {row.fpr * 100:5.1f} %  detection "
+                f"{row.recall * 100:5.1f} %"
+            )
     return rows
 
 
@@ -145,7 +154,12 @@ def to_markdown(rows: list[EvalRow], title: str = "") -> str:
     """Evaluation table as Markdown."""
     labels = sorted({k for r in rows for k in r.per_defect})
     head = ["Configuration", "False alarms", "Detection (all)", *labels, "ms/part"]
-    lines = [f"### {title}" if title else "", "", "| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
+    lines = [
+        f"### {title}" if title else "",
+        "",
+        "| " + " | ".join(head) + " |",
+        "|" + "---|" * len(head),
+    ]
 
     def pct(v: float) -> str:
         return "–" if v != v else f"{v * 100:.0f} %"
@@ -187,55 +201,18 @@ def synthetic_sets(
     n_per_defect: int = 10,
     seed: int = 0,
     any_angle: bool = False,
-    motion_blur_px: int = 0,
-    defocus_sigma: float = 0.0,
-    glare_strength: float = 0.0,
+    effects: CameraEffects | None = None,
 ) -> tuple[list[np.ndarray], list[tuple[np.ndarray, str]]]:
-    """Synthetic training images (good parts) and labelled test images (``ok`` or the defect type)."""
-    from . import synthetic as S
+    """Synthetic training images (good parts) and labelled test images.
 
+    Test labels are ``ok`` or the defect type.
+    """
     rng = np.random.default_rng(seed)
-    train = [
-        S.compose(
-            S.make_part(part_type, None, rng),
-            S.random_pose(rng, any_angle=any_angle),
-            lighting,
-            rng=rng,
-            motion_blur_px=motion_blur_px,
-            defocus_sigma=defocus_sigma,
-            glare_strength=glare_strength,
-        )
-        for _ in range(n_train)
-    ]
-    test = [
-        (
-            S.compose(
-                S.make_part(part_type, None, rng),
-                S.random_pose(rng, any_angle=any_angle),
-                lighting,
-                rng=rng,
-                motion_blur_px=motion_blur_px,
-                defocus_sigma=defocus_sigma,
-                glare_strength=glare_strength,
-            ),
-            "ok",
-        )
-        for _ in range(n_good)
-    ]
-    for d in S.DEFECTS:
-        test += [
-            (
-                S.compose(
-                    S.make_part(part_type, d, rng),
-                    S.random_pose(rng, any_angle=any_angle),
-                    lighting,
-                    rng=rng,
-                    motion_blur_px=motion_blur_px,
-                    defocus_sigma=defocus_sigma,
-                    glare_strength=glare_strength,
-                ),
-                d,
-            )
-            for _ in range(n_per_defect)
-        ]
+
+    def shot(defect: str | None) -> np.ndarray:
+        return random_shot(part_type, defect, lighting, rng, any_angle, effects)
+
+    train = [shot(None) for _ in range(n_train)]
+    test = [(shot(None), "ok") for _ in range(n_good)]
+    test += [(shot(d), d) for d in DEFECTS for _ in range(n_per_defect)]
     return train, test

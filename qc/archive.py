@@ -7,7 +7,8 @@ results folder is emptied for the next batch::
     data/archive/<batch-name>_<YYYY-MM-DD_HHMMSS>.zip
         summary.json          counts, defect types, models, time range
         summary.txt           the same, human-readable
-        parts.csv             every part of the batch from the parts database (part number, result, reason …)
+        parts.csv             every part of the batch from the parts database
+                              (part number, result, reason …)
         charts/*.svg          charts of the batch: results per part type, defect types
         charts/stats.json     the figures behind the charts
         results/<date>/...    inspection_log.csv, feedback_log.csv, saved images
@@ -28,9 +29,10 @@ from .model import slugify
 
 
 class ArchiveError(ValueError):
-    """Archive name not found or not allowed (e.g. a name that tries to leave the archive folder)."""
+    """Archive name not found or not allowed.
 
-    pass
+    For example a name that tries to leave the archive folder.
+    """
 
 
 def has_results(results_dir: str | Path) -> bool:
@@ -43,7 +45,9 @@ def _version_key(row: dict[str, Any]) -> str:
     return f"{row.get('model', '')} v{row.get('model_version') or 1}"
 
 
-def _read_inspections(results_dir: Path) -> tuple[Counter[str], Counter[str], Counter[str], list[str], dict[str, Any]]:
+def _read_inspections(
+    results_dir: Path,
+) -> tuple[Counter[str], Counter[str], Counter[str], list[str], dict[str, Any]]:
     """inspection_log.csv files → (results, defect types, models, times, per model version)."""
     results: Counter[str] = Counter()
     defects: Counter[str] = Counter()
@@ -102,7 +106,9 @@ def summarize(results_dir: str | Path) -> dict[str, Any]:
             "false_alarms": fb.get("false_alarm", 0),
             "missed_defects": fb.get("missed", 0),
             "confirmed": correct,
-            "accuracy_of_reviewed_percent": round(100.0 * correct / reviewed, 1) if reviewed else None,
+            "accuracy_of_reviewed_percent": round(100.0 * correct / reviewed, 1)
+            if reviewed
+            else None,
         },
         "inspected": ok + nok,
         "ok": ok,
@@ -119,6 +125,7 @@ def summarize(results_dir: str | Path) -> dict[str, Any]:
 
 
 def _summary_text(label: str, s: dict[str, Any]) -> str:
+    """Human-readable summary.txt of a batch."""
     lines = [
         f"Batch:            {label}",
         f"Archived:         {datetime.now().isoformat(timespec='seconds')}",
@@ -141,24 +148,35 @@ def _summary_text(label: str, s: dict[str, Any]) -> str:
             f"  reviewed results: {fb['reviewed']}",
             f"  false alarms:     {fb['false_alarms']}",
             f"  missed defects:   {fb['missed_defects']}",
-            f"  confirmed:        {fb['confirmed']}  ({fb['accuracy_of_reviewed_percent']} % of reviewed)",
+            f"  confirmed:        {fb['confirmed']}  ({fb['accuracy_of_reviewed_percent']} % of "
+            "reviewed)",
         ]
     if len(s.get("model_versions", {})) > 1:  # continuous improvement: compare the versions
         lines += ["", "Model versions (false alarms = parts accepted as good by the operator):"]
         for key, v in s["model_versions"].items():
-            rate = f"{v['false_alarm_rate_percent']} %" if v["false_alarm_rate_percent"] is not None else "-"
+            rate = (
+                f"{v['false_alarm_rate_percent']} %"
+                if v["false_alarm_rate_percent"] is not None
+                else "-"
+            )
             lines.append(
-                f"  {key}: {v['inspected']} parts, {v['nok']} NOK, {v['false_alarms']} false alarms ({rate}), "
-                f"{v['missed_defects']} missed defects"
+                f"  {key}: {v['inspected']} parts, {v['nok']} NOK, {v['false_alarms']} false "
+                f"alarms ({rate}), {v['missed_defects']} missed defects"
             )
     return "\n".join(lines) + "\n"
 
 
 def create_archive(
-    results_dir: str | Path, archive_dir: str | Path, label: str = "", extra: dict[str, str] | None = None
+    results_dir: str | Path,
+    archive_dir: str | Path,
+    label: str = "",
+    extra: dict[str, str] | None = None,
 ) -> dict[str, Any]:
-    """Packs the results folder into a ZIP file and empties it afterwards. ``extra`` = further files
-    (name → text), e.g. the batch's rows of the parts database as ``parts.csv``."""
+    """Packs the results folder into a ZIP file and empties it afterwards.
+
+    ``extra`` = further files (name → text), e.g. the batch's rows of the parts database as
+    ``parts.csv``.
+    """
     results = Path(results_dir)
     if not has_results(results):
         raise ArchiveError("There are no results to archive.")
@@ -194,7 +212,9 @@ def create_archive(
 def list_archives(archive_dir: str | Path) -> list[dict[str, Any]]:
     """Archives of finished batches, newest first (file name, size, date)."""
     out = []
-    for p in sorted(Path(archive_dir).glob("*.zip"), key=lambda x: x.stat().st_mtime, reverse=True):
+    for p in sorted(
+        Path(archive_dir).glob("*.zip"), key=lambda x: x.stat().st_mtime, reverse=True
+    ):
         entry = {
             "file": p.name,
             "size_bytes": p.stat().st_size,

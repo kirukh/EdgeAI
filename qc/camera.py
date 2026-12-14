@@ -33,6 +33,20 @@ def read_image(path: str | Path) -> np.ndarray:
     return img
 
 
+def check_fps(fps: Any) -> float:
+    """Return ``fps`` as a float.
+
+    Raises ValueError if it is not a number or outside the range all cameras support (1–60).
+    """
+    try:
+        value = float(fps)
+    except (TypeError, ValueError):
+        raise ValueError("Camera FPS must be a number.") from None
+    if not 1.0 <= value <= 60.0:
+        raise ValueError("Camera FPS must be between 1 and 60.")
+    return value
+
+
 class CameraSource:
     """Base class: ``read()`` returns the next BGR image (or ``None``)."""
 
@@ -48,25 +62,20 @@ class CameraSource:
 
     def close(self) -> None:
         """Releases the camera."""
-        pass
 
     # ---- camera controls for the automatic camera setup (qc/autosetup.py) ----
-    # Sources that cannot be controlled (image folder, USB camera without v4l2-ctl) keep these defaults.
+    # Sources that cannot be controlled (image folder, USB camera without v4l2-ctl) keep these
+    # defaults.
     can_control = False  # exposure / gain / crop can be set by software
     has_autofocus = False  # focus motor (e.g. Camera Module 3)
-    crop: tuple[float, ...] = (0.0, 0.0, 1.0, 1.0)  # current sensor crop (x, y, w, h as fractions of the sensor)
-    last_metadata: Mapping[str, Any] = MappingProxyType({})  # read-only default; sources set their own
+    # current sensor crop (x, y, w, h as fractions of the sensor)
+    crop: tuple[float, ...] = (0.0, 0.0, 1.0, 1.0)
+    # read-only default; sources set their own
+    last_metadata: Mapping[str, Any] = MappingProxyType({})
 
     def set_fps(self, fps: float) -> None:
         """Changes the target capture rate when the camera source supports it."""
         raise NotImplementedError
-
-    def set_fps(self, fps: float) -> None:
-        """Pi camera: update the frame-rate control without restarting the web UI."""
-        fps = float(fps)
-        if not 1.0 <= fps <= 60.0:
-            raise ValueError("Camera FPS must be between 1 and 60.")
-        self.cam.set_controls({"FrameRate": fps})
 
     def set_exposure(self, exposure_us: int, gain: float) -> None:
         """Fixed exposure time (µs) and analogue gain."""
@@ -74,15 +83,16 @@ class CameraSource:
 
     def set_colour_gains(self, gains: Sequence[float] | None) -> None:
         """Fixed white balance (red, blue gains); None keeps the current one."""
-        pass
 
     def set_crop(self, crop: Sequence[float]) -> None:
-        """Digital zoom: sensor region (x, y, w, h as fractions of the full sensor) scaled to the output size."""
+        """Digital zoom.
+
+        Sensor region (x, y, w, h as fractions of the full sensor) scaled to the output size.
+        """
         raise NotImplementedError
 
     def awb_start(self) -> None:
         """Starts the automatic white balance (camera setup measures it and then locks it)."""
-        pass
 
     def awb_result(self) -> tuple[float, float] | None:
         """White balance found by ``awb_start`` (red, blue gains), or None."""
@@ -90,11 +100,9 @@ class CameraSource:
 
     def set_lens(self, position: float) -> None:
         """Moves the focus motor to a lens position (dioptres); no effect without a focus motor."""
-        pass
 
     def af_start(self, window: Sequence[float]) -> None:
         """Starts an autofocus run on a window (x, y, w, h as fractions of the current image)."""
-        pass
 
     def af_state(self) -> tuple[str, float | None]:
         """("scanning" | "focused" | "failed", lens position in dioptres)."""
@@ -102,7 +110,10 @@ class CameraSource:
 
 
 class PiCameraSource(CameraSource):
-    """Raspberry Pi camera (picamera2): fixed sensor mode, exposure and white balance, optional autofocus."""
+    """Raspberry Pi camera (picamera2).
+
+    Fixed sensor mode, exposure and white balance, optional autofocus.
+    """
 
     name = "Raspberry Pi camera"
 
@@ -123,7 +134,8 @@ class PiCameraSource(CameraSource):
             )
         except TypeError:  # older picamera2 without the "sensor" argument
             config = self.cam.create_video_configuration(
-                main={"size": (cfg.width, cfg.height), "format": "RGB888"}, controls={"FrameRate": cfg.fps}
+                main={"size": (cfg.width, cfg.height), "format": "RGB888"},
+                controls={"FrameRate": cfg.fps},
             )
         self.cam.configure(config)
         self.has_autofocus = "AfMode" in self.cam.camera_controls
@@ -132,7 +144,11 @@ class PiCameraSource(CameraSource):
             # Fixed exposure + gain → reproducible brightness.
             # A short exposure time reduces motion blur on the conveyor.
             controls.update(
-                {"AeEnable": False, "ExposureTime": int(cfg.exposure_us), "AnalogueGain": float(cfg.analogue_gain)}
+                {
+                    "AeEnable": False,
+                    "ExposureTime": int(cfg.exposure_us),
+                    "AnalogueGain": float(cfg.analogue_gain),
+                }
             )
         if cfg.lock_white_balance:
             controls.update({"AwbEnable": False, "ColourGains": tuple(cfg.colour_gains)})
@@ -142,15 +158,19 @@ class PiCameraSource(CameraSource):
         time.sleep(0.5)
         self.sensor_info = self._describe(cfg)
         self.info = self.sensor_info + (
-            "" if self.has_autofocus else ", fixed-focus lens (focus by turning the lens – use the focus assistant)"
+            ""
+            if self.has_autofocus
+            else ", fixed-focus lens (focus by turning the lens – use the focus assistant)"
         )
         if self.has_autofocus:  # camera with autofocus (e.g. Camera Module 3)
             try:
                 if cfg.lens_position is None:
-                    self.cam.set_controls({"AfMode": 1})  # auto: one focus run, then the lens stays
+                    # auto: one focus run, then the lens stays
+                    self.cam.set_controls({"AfMode": 1})
                     self.cam.autofocus_cycle()
                 else:
-                    self.cam.set_controls({"AfMode": 0, "LensPosition": float(cfg.lens_position)})  # manual
+                    # manual
+                    self.cam.set_controls({"AfMode": 0, "LensPosition": float(cfg.lens_position)})
                     time.sleep(0.3)
                 pos = self.cam.capture_metadata().get("LensPosition")
                 if pos:
@@ -164,15 +184,21 @@ class PiCameraSource(CameraSource):
             props = self.cam.camera_properties
             model = props.get("Model", "?")
             conf = self.cam.camera_configuration()
-            sensor = (conf.get("sensor") if isinstance(conf, dict) else getattr(conf, "sensor", None)) or {}
-            mode = sensor.get("output_size") if isinstance(sensor, dict) else getattr(sensor, "output_size", None)
+            sensor = (
+                conf.get("sensor") if isinstance(conf, dict) else getattr(conf, "sensor", None)
+            ) or {}
+            mode = (
+                sensor.get("output_size")
+                if isinstance(sensor, dict)
+                else getattr(sensor, "output_size", None)
+            )
             full = props.get("PixelArraySize")
             text = f"sensor {model}" + (f", readout {mode[0]}×{mode[1]}" if mode else "")
             crop = self.cam.capture_metadata().get("ScalerCrop")  # (x, y, w, h) on the pixel array
             if crop and full and crop[2] < 0.9 * full[0]:
                 text += (
-                    f" – field of view CROPPED to {crop[2]}×{crop[3]} of {full[0]}×{full[1]} "
-                    "(set camera.sensor_mode, e.g. [1640, 1232] for the IMX219)"
+                    f" – field of view CROPPED to {crop[2]}×{crop[3]} of {full[0]}×{full[1]} (set "
+                    "camera.sensor_mode, e.g. [1640, 1232] for the IMX219)"
                 )
             return text + f", output {cfg.width}×{cfg.height}"
         except Exception as e:
@@ -188,17 +214,29 @@ class PiCameraSource(CameraSource):
             w, h = self.cam.camera_properties.get("PixelArraySize", (0, 0))
             return 0, 0, w, h
 
+    def set_fps(self, fps: float) -> None:
+        """Pi camera: update the frame-rate control without restarting the web UI."""
+        fps = check_fps(fps)
+        self.cam.set_controls({"FrameRate": fps})
+
     def set_exposure(self, exposure_us: int, gain: float) -> None:
         """Pi camera: switches the automatic exposure off and sets exposure time and gain."""
-        self.cam.set_controls({"AeEnable": False, "ExposureTime": int(exposure_us), "AnalogueGain": float(gain)})
+        self.cam.set_controls(
+            {"AeEnable": False, "ExposureTime": int(exposure_us), "AnalogueGain": float(gain)}
+        )
 
     def set_colour_gains(self, gains: Sequence[float] | None) -> None:
         """Pi camera: switches the automatic white balance off and sets the colour gains."""
         if gains:
-            self.cam.set_controls({"AwbEnable": False, "ColourGains": (float(gains[0]), float(gains[1]))})
+            self.cam.set_controls(
+                {"AwbEnable": False, "ColourGains": (float(gains[0]), float(gains[1]))}
+            )
 
     def set_crop(self, crop: Sequence[float]) -> None:
-        """Digital zoom: the ISP reads only this part of the sensor and scales it to the output size."""
+        """Digital zoom.
+
+        The ISP reads only this part of the sensor and scales it to the output size.
+        """
         mx, my, mw, mh = self._crop_max()
         x, y, w, h = crop
         rect = (int(mx + x * mw), int(my + y * mh), max(64, int(w * mw)), max(48, int(h * mh)))
@@ -220,14 +258,22 @@ class PiCameraSource(CameraSource):
             self.cam.set_controls({"AfMode": 0, "LensPosition": float(position)})  # 0 = manual
 
     def af_start(self, window: Sequence[float]) -> None:
-        """Autofocus run on the part only (window = x, y, w, h as fractions of the current crop)."""
+        """Autofocus run on the part only.
+
+        ``window`` = x, y, w, h as fractions of the current crop.
+        """
         if not self.has_autofocus:
             return
         cx, cy, cw, ch = self.crop
         _, _, mw, mh = self._crop_max()
         # AfWindows are given relative to the ScalerCropMaximum rectangle
         x, y, w, h = window
-        rect = (int((cx + x * cw) * mw), int((cy + y * ch) * mh), int(w * cw * mw), int(h * ch * mh))
+        rect = (
+            int((cx + x * cw) * mw),
+            int((cy + y * ch) * mh),
+            int(w * cw * mw),
+            int(h * ch * mh),
+        )
         self.cam.set_controls({"AfMode": 1, "AfMetering": 1, "AfWindows": [rect]})  # auto, windows
         self.cam.set_controls({"AfTrigger": 0})  # start
 
@@ -235,13 +281,19 @@ class PiCameraSource(CameraSource):
         """Pi camera: autofocus state and lens position from the last frame's metadata."""
         st = self.last_metadata.get("AfState")
         pos = self.last_metadata.get("LensPosition")
-        state = {2: "focused", 3: "failed"}.get(st, "scanning") if isinstance(st, int) else "scanning"
+        state = (
+            {2: "focused", 3: "failed"}.get(st, "scanning") if isinstance(st, int) else "scanning"
+        )
         return state, (float(pos) if pos is not None else None)
 
     def read(self) -> np.ndarray | None:
-        """Pi camera: newest frame (no buffered old frames); also measures its age from the sensor timestamp."""
+        """Pi camera: newest frame (no buffered old frames).
+
+        Also measures its age from the sensor timestamp.
+        """
         # picamera2 "RGB888" delivers BGR byte order – matches OpenCV directly.
-        # queue=False: always a fresh frame, never one that waited in a buffer while the Pi was busy.
+        # queue=False: always a fresh frame, never one that waited in a buffer while the Pi was
+        # busy.
         # last_age_s = time since the sensor exposed it → exact timing of the reject pulse.
         req = self.cam.capture_request()
         try:
@@ -297,11 +349,15 @@ class FolderSource(CameraSource):
 
 
 class SimulatorSource(CameraSource):
-    """Simulated conveyor: parts move through the image from left to right (front light or
-    backlight, simulated exposure, zoom and focus for the automatic camera setup)."""
+    """Simulated conveyor.
+
+    Parts move through the image from left to right (front light or backlight, simulated exposure,
+    zoom and focus for the automatic camera setup).
+    """
 
     name = "Simulator"
-    NOISE_FRAMES = 8  # sensor noise frames reused in turn (new random numbers per frame cost ~14 ms)
+    # sensor noise frames reused in turn (new random numbers per frame cost ~14 ms)
+    NOISE_FRAMES = 8
 
     def __init__(self, cfg: CameraConfig, seed: int | None = None):
         from . import synthetic
@@ -324,7 +380,9 @@ class SimulatorSource(CameraSource):
         self._af: int | None = None  # frames until the simulated autofocus run is finished
         self.last_metadata = {}
         h, w = self.size[1], self.size[0]
-        self._noise = [self.rng.normal(0, 2.5, (h, w, 3)).astype(np.float32) for _ in range(self.NOISE_FRAMES)]
+        self._noise = [
+            self.rng.normal(0, 2.5, (h, w, 3)).astype(np.float32) for _ in range(self.NOISE_FRAMES)
+        ]
         self._spawn()
         self.last_time = 0.0
 
@@ -366,9 +424,7 @@ class SimulatorSource(CameraSource):
 
     def set_fps(self, fps: float) -> None:
         """Simulator: frame pacing reads cfg.fps on every frame."""
-        fps = float(fps)
-        if not 1.0 <= fps <= 60.0:
-            raise ValueError("Camera FPS must be between 1 and 60.")
+        fps = check_fps(fps)
         self.cfg.fps = fps
 
     def set_exposure(self, exposure_us: int, gain: float) -> None:
@@ -389,7 +445,7 @@ class SimulatorSource(CameraSource):
         if self.has_autofocus and position is not None:
             self.defocus = 0.0 if abs(position - 4.0) < 0.05 else 2.0
 
-    def af_start(self, window: Sequence[float]) -> None:
+    def af_start(self, window: Sequence[float]) -> None:  # noqa: ARG002 - same signature as the base
         """Simulator: an autofocus run takes a few frames and then ends sharp."""
         if self.has_autofocus:
             self._af = 4  # "scanning" for a few frames
@@ -413,7 +469,10 @@ class SimulatorSource(CameraSource):
 
     @property
     def current_defect(self) -> str | None:
-        """Defect of the simulated part in the image (None = good part) – the ground truth in the result log."""
+        """Defect of the simulated part in the image (None = good part).
+
+        The ground truth in the result log.
+        """
         return self.part.defect
 
     def set_lighting(self, lighting: str) -> None:
@@ -423,7 +482,10 @@ class SimulatorSource(CameraSource):
         self._spawn()
 
     def read(self) -> np.ndarray | None:
-        """Simulator: renders the next frame of the conveyor (part position, lighting, exposure, zoom, focus)."""
+        """Simulator: renders the next frame of the conveyor.
+
+        Includes part position, lighting, exposure, zoom and focus.
+        """
         # Limit the frame rate so the simulator does not max out the CPU
         wait = 1.0 / max(1, self.cfg.fps) - (time.time() - self.last_time)
         if wait > 0:

@@ -1,5 +1,7 @@
-"""Common parts of the inspection methods: defects, results, the ``Method`` interface and helpers
-shared by geometry, diff and pca."""
+"""Common parts of the inspection methods.
+
+Defects, results, the ``Method`` interface and helpers shared by geometry, diff and pca.
+"""
 
 from __future__ import annotations
 
@@ -46,7 +48,8 @@ class Defect:
     detail: str = ""
     severity: float = 1.0  # deviation relative to the tolerance
     channel: str = ""  # lighting channel ("front"/"back") in dual-light mode
-    name: str = ""  # name given by the operator for a marked defect type (overrides the standard label)
+    # name given by the operator for a marked defect type (overrides the standard label)
+    name: str = ""
 
     @property
     def label(self) -> str:
@@ -68,7 +71,10 @@ class Defect:
 
 @dataclass
 class MethodResult:
-    """Result of one method for one image: OK/NOK, score (≥ 1 = NOK), defects and an optional heat map."""
+    """Result of one method for one image.
+
+    OK/NOK, score (≥ 1 = NOK), defects and an optional heat map.
+    """
 
     method: str
     ok: bool
@@ -78,7 +84,8 @@ class MethodResult:
     channel: str = ""
     standalone: float = 1.0  # score this method needs to decide alone (fusion rule)
     decisive: bool = False  # did this method contribute to the NOK decision?
-    # what was measured, feature by feature (hole 1, outline, …) – lengths in px of the working image,
+    # what was measured, feature by feature (hole 1, outline, …) – lengths in px of the working
+    # image,
     # tolerances already divided by the sensitivity; shown in the detail view of the parts overview
     measurements: list[dict[str, Any]] = field(default_factory=list[Any])
 
@@ -112,8 +119,11 @@ Component = tuple[float, tuple[int, int, int, int], np.ndarray]  # area, boundin
 
 
 def components(binary: np.ndarray, min_area: float) -> tuple[list[Component], float]:
-    """Connected regions ≥ min_area → (list of (area, bbox, mask), area of the largest region of any size).
-    One pass for both: the score of a method is the largest region, the defects are the ones ≥ min_area."""
+    """Connected regions ≥ min_area.
+
+    (list of (area, bbox, mask), area of the largest region of any size). One pass for both: the
+    score of a method is the largest region, the defects are the ones ≥ min_area.
+    """
     n, labels, stats, _ = cv2.connectedComponentsWithStats(binary.astype(np.uint8), connectivity=8)
     out: list[Component] = []
     for i in range(1, n):
@@ -124,7 +134,9 @@ def components(binary: np.ndarray, min_area: float) -> tuple[list[Component], fl
     return out, float(np.max(stats[1:, cv2.CC_STAT_AREA])) if n > 1 else 0.0
 
 
-def robust_outliers(values: Sequence[float], floor: float, k: float, factor: float = 1.0) -> list[int]:
+def robust_outliers(
+    values: Sequence[float], floor: float, k: float, factor: float = 1.0
+) -> list[int]:
     """Indices of values that stand out clearly from the others (leave-one-out screening).
 
     Outlier = value ≥ ``floor`` (it would count as a defect at all) AND above
@@ -148,7 +160,10 @@ def max_component_area(binary: np.ndarray) -> float:
 
 
 class Method:
-    """Interface of an inspection method: learn from good parts (``fit``), rate a part (``score``), save/load."""
+    """Interface of an inspection method.
+
+    Learn from good parts (``fit``), rate a part (``score``), save/load.
+    """
 
     name = "base"
 
@@ -178,15 +193,22 @@ class Method:
         self.suspects.setdefault(int(i), []).append(why)
 
     def fit(self, samples: list[AlignedPart], accepted: Collection[int] = ()) -> None:
-        """Learns from good parts. ``accepted`` = indices of parts the operator accepted as good
-        although they deviate ("within our tolerance"): their deviation is tolerated *locally*
-        (at that hole, that place of the image) – the global thresholds stay as they are, so
-        accepting e.g. a shifted hole does not make the method blind for scratches."""
+        """Learns from good parts.
+
+        ``accepted`` = indices of parts the operator accepted as good although they deviate
+        ("within our tolerance"): their deviation is tolerated *locally* (at that hole, that place
+        of the image) – the global thresholds stay as they are, so accepting e.g. a shifted hole
+        does not make the method blind for scratches.
+        """
         raise NotImplementedError
 
-    def score(self, sample: AlignedPart, sens: float = 1.0, mm_per_px: float | None = None) -> MethodResult:
+    def score(
+        self, sample: AlignedPart, sens: float = 1.0, mm_per_px: float | None = None
+    ) -> MethodResult:
         """``sens`` > 1 = more sensitive (tolerances/thresholds divided by sens).
-        ``mm_per_px`` (from the camera calibration) switches the reported dimensions to mm."""
+
+        ``mm_per_px`` (from the camera calibration) switches the reported dimensions to mm.
+        """
         raise NotImplementedError
 
     def state(self) -> tuple[dict[str, Any], dict[str, np.ndarray]]:
@@ -202,21 +224,26 @@ ACCEPT_MARGIN = 1.1  # a deviation the operator accepted is tolerated with 10 % 
 
 
 def split_accepted(n: int, accepted: Collection[int]) -> tuple[list[int], set[int]]:
-    """→ (indices of the normal good parts, accepted indices). The nominal state (mean image,
-    nominal geometry, thresholds) is learned from the normal parts only; without any normal part
-    all parts count as normal."""
+    """→ (indices of the normal good parts, accepted indices).
+
+    The nominal state (mean image, nominal geometry, thresholds) is learned from the normal parts
+    only; without any normal part all parts count as normal.
+    """
     acc = {i for i in accepted if 0 <= i < n}
     normal = [i for i in range(n) if i not in acc]
     return (normal, acc) if normal else (list(range(n)), set())
 
 
-def tolerance_map(deviations: list[np.ndarray], conspicuous: list[np.ndarray], size: int) -> np.ndarray:
+def tolerance_map(
+    deviations: list[np.ndarray], conspicuous: list[np.ndarray], size: int
+) -> np.ndarray:
     """Local tolerance from the deviations of accepted parts.
 
     Only where an accepted part was really conspicuous (``conspicuous`` masks) – elsewhere its
     deviation is ordinary noise/texture, and tolerating it would make the method blind
     everywhere. There the largest deviation is spread over ``size`` px (position scatter of the
-    next similar parts) and gets a 10 % margin; everywhere else the tolerance is 0."""
+    next similar parts) and gets a 10 % margin; everywhere else the tolerance is 0.
+    """
     k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (size, size))
     parts = []
     for dev, mask in zip(deviations, conspicuous, strict=True):

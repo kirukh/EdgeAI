@@ -1,4 +1,4 @@
-"""Pipeline tests with synthetic parts.  Run:  python -m pytest -q"""
+"""Pipeline tests with synthetic parts (run: ``python -m pytest -q``)."""
 
 from __future__ import annotations
 
@@ -21,13 +21,18 @@ GEOMETRY_EXPECT = {
 
 
 def frames(part_type, lighting, n, rng, defect=None):
-    return [S.compose(S.make_part(part_type, defect, rng), S.random_pose(rng), lighting, rng=rng) for _ in range(n)]
+    return [
+        S.compose(S.make_part(part_type, defect, rng), S.random_pose(rng), lighting, rng=rng)
+        for _ in range(n)
+    ]
 
 
 @pytest.fixture(scope="module")
 def front_model():
     rng = np.random.default_rng(42)
-    return QCModel.train("A-front", frames("A", "front", 12, rng), LocalizationConfig(), MethodConfig())
+    return QCModel.train(
+        "A-front", frames("A", "front", 12, rng), LocalizationConfig(), MethodConfig()
+    )
 
 
 def _align(frame, cfg, canvas=None, ref_norm=None):
@@ -50,7 +55,9 @@ def test_alignment_handles_rotation_and_flip():
 
 def test_no_part_returns_status():
     rng = np.random.default_rng(1)
-    model = QCModel.train("t", frames("A", "front", 5, rng), LocalizationConfig(), MethodConfig(methods=["geometry"]))
+    model = QCModel.train(
+        "t", frames("A", "front", 5, rng), LocalizationConfig(), MethodConfig(methods=["geometry"])
+    )
     empty = S.compose(None, (0, 0, 0), "front", rng=rng)
     assert model.inspect(empty).status == "NO_PART"
 
@@ -79,12 +86,16 @@ def test_blind_hole_frontlight(front_model):
 
 def test_surface_defects_frontlight(front_model):
     rng = np.random.default_rng(9)
-    assert all(front_model.inspect(f).status == "NOK" for f in frames("A", "front", 4, rng, "stain"))
+    assert all(
+        front_model.inspect(f).status == "NOK" for f in frames("A", "front", 4, rng, "stain")
+    )
 
 
 def test_backlight_part_b():
     rng = np.random.default_rng(3)
-    model = QCModel.train("B-back", frames("B", "back", 12, rng), LocalizationConfig(), MethodConfig())
+    model = QCModel.train(
+        "B-back", frames("B", "back", 12, rng), LocalizationConfig(), MethodConfig()
+    )
     assert all(model.inspect(f).ok for f in frames("B", "back", 10, rng))
     for defect in ("missing", "diameter", "position"):
         assert all(model.inspect(f).status == "NOK" for f in frames("B", "back", 3, rng, defect))
@@ -100,7 +111,8 @@ def test_save_load_roundtrip(tmp_path, front_model):
         assert [d.kind for d in a.defects] == [d.kind for d in b.defects]
     assert list_models(tmp_path)[0]["name"] == "A-front"
     assert len(loaded.reference_frames()) == 12
-    loaded.set_sensitivity({"geometry": 1.4, "unknown": 9})  # saved immediately, unknown keys ignored
+    # saved immediately, unknown keys ignored
+    loaded.set_sensitivity({"geometry": 1.4, "unknown": 9})
     again = QCModel.load(tmp_path / "A-front")
     assert again.sensitivity == {"geometry": 1.4, "edge": 1.0, "diff": 1.0, "pca": 1.0}
     front_model.save(tmp_path)  # same name → replaced, nothing left over
@@ -141,7 +153,8 @@ def test_web_flow(tmp_path):
         # The simulator provides the expected class → the result must match it
         agree = [(r["status"] == "OK") == (r["ground_truth"] == "ok") for r in results]
         assert np.mean(agree) >= 0.75, results
-        assert client.post("/api/models/..%2F..%2Fetc/select").status_code in (400, 404)  # no path traversal
+        # no path traversal
+        assert client.post("/api/models/..%2F..%2Fetc/select").status_code in (400, 404)
     finally:
         system.stop()
 
@@ -153,7 +166,12 @@ def test_new_shapes_any_rotation(part_type):
 
     def shots(n, defect=None):
         return [
-            S.compose(S.make_part(part_type, defect, rng), S.random_pose(rng, any_angle=True), "front", rng=rng)
+            S.compose(
+                S.make_part(part_type, defect, rng),
+                S.random_pose(rng, any_angle=True),
+                "front",
+                rng=rng,
+            )
             for _ in range(n)
         ]
 
@@ -162,10 +180,17 @@ def test_new_shapes_any_rotation(part_type):
     assert max(geo["position_std_px"]) < 1.5, geo  # references aligned consistently
     assert not geo["high_scatter_holes"]
     assert all(model.inspect(f, False).ok for f in shots(10))
-    for defect, kind in (("missing", "MISSING_HOLE"), ("position", "HOLE_POSITION"), ("diameter", "HOLE_DIAMETER")):
+    for defect, kind in (
+        ("missing", "MISSING_HOLE"),
+        ("position", "HOLE_POSITION"),
+        ("diameter", "HOLE_DIAMETER"),
+    ):
         for f in shots(3, defect):
             r = model.inspect(f, False)
-            assert r.status == "NOK" and kind in {d.kind for d in r.defects}, (defect, [d.to_dict() for d in r.defects])
+            assert r.status == "NOK" and kind in {d.kind for d in r.defects}, (
+                defect,
+                [d.to_dict() for d in r.defects],
+            )
 
 
 def test_mirrored_part():
@@ -173,13 +198,19 @@ def test_mirrored_part():
     import cv2
 
     rng = np.random.default_rng(12)
-    frames_ = [S.compose(S.make_part("B", None, rng), S.random_pose(rng), "front", rng=rng) for _ in range(10)]
+    frames_ = [
+        S.compose(S.make_part("B", None, rng), S.random_pose(rng), "front", rng=rng)
+        for _ in range(10)
+    ]
     mirrored = [
-        cv2.flip(S.compose(S.make_part("B", None, rng), S.random_pose(rng), "front", rng=rng), 1) for _ in range(4)
+        cv2.flip(S.compose(S.make_part("B", None, rng), S.random_pose(rng), "front", rng=rng), 1)
+        for _ in range(4)
     ]
     strict = QCModel.train("B", frames_, LocalizationConfig(), MethodConfig(methods=["geometry"]))
     assert all(strict.inspect(f, False).status == "NOK" for f in mirrored)
-    lenient = QCModel.train("B", frames_, LocalizationConfig(allow_mirror=True), MethodConfig(methods=["geometry"]))
+    lenient = QCModel.train(
+        "B", frames_, LocalizationConfig(allow_mirror=True), MethodConfig(methods=["geometry"])
+    )
     assert all(lenient.inspect(f, False).ok for f in mirrored)
 
 
@@ -194,7 +225,10 @@ def test_archive_results(tmp_path):
 
     rng = np.random.default_rng(5)
     model = QCModel.train(
-        "Plate A", frames("A", "front", 6, rng), LocalizationConfig(), MethodConfig(methods=["geometry"])
+        "Plate A",
+        frames("A", "front", 6, rng),
+        LocalizationConfig(),
+        MethodConfig(methods=["geometry"]),
     )
     cfg = make_config(tmp_path)
     model.save(cfg.storage.models_dir)
@@ -225,7 +259,11 @@ def test_archive_results(tmp_path):
         summary = json.loads(zf.read("summary.json"))
     assert "summary.txt" in names and any(n.endswith("inspection_log.csv") for n in names)
     assert any(n.endswith("_marked.jpg") for n in names)  # NOK images included
-    assert summary["ok"] == 3 and summary["nok"] == 2 and summary["defect_types"] == {"Hole missing": 2}
+    assert (
+        summary["ok"] == 3
+        and summary["nok"] == 2
+        and summary["defect_types"] == {"Hole missing": 2}
+    )
     assert client.get(f"/api/archives/{r['file']}").status_code == 200  # download
     assert client.get("/api/archives/..%2Fsecret.zip").status_code == 404
     assert client.post("/api/archives", json={}).status_code == 400  # nothing left to archive
@@ -251,7 +289,10 @@ def test_every_representation_gives_a_float_image_on_the_canvas():
 
 
 def test_evaluation_with_own_photos(tmp_path):
-    """``qc evaluate --train … --test …``: folders ok/ and nok/<defect>/, results as table and CSV."""
+    """``qc evaluate --train … --test …``.
+
+    Folders ok/ and nok/<defect>/, results as table and CSV.
+    """
     import cv2
 
     from qc import evaluate as E
@@ -260,7 +301,10 @@ def test_evaluation_with_own_photos(tmp_path):
     (tmp_path / "train").mkdir()
     for i, f in enumerate(frames("A", "front", 6, rng)):
         cv2.imwrite(str(tmp_path / "train" / f"{i}.png"), f)
-    sets = {"ok": frames("A", "front", 2, rng), "nok/missing": frames("A", "front", 2, rng, "missing")}
+    sets = {
+        "ok": frames("A", "front", 2, rng),
+        "nok/missing": frames("A", "front", 2, rng, "missing"),
+    }
     sets["nok"] = frames("A", "front", 1, rng, "extra")  # without a defect subfolder → "nok"
     sets["other"] = frames("A", "front", 1, rng)  # neither ok/ nor nok/ → ignored
     for folder, imgs in sets.items():
@@ -269,7 +313,13 @@ def test_evaluation_with_own_photos(tmp_path):
             cv2.imwrite(str(tmp_path / "test" / folder / f"{i}.png"), f)
     train = E.load_folder(tmp_path / "train")
     test = E.load_labeled_folder(tmp_path / "test")
-    assert len(train) == 6 and sorted(lbl for _, lbl in test) == ["missing", "missing", "nok", "ok", "ok"]
+    assert len(train) == 6 and sorted(lbl for _, lbl in test) == [
+        "missing",
+        "missing",
+        "nok",
+        "ok",
+        "ok",
+    ]
     grid = [("geometry", MethodConfig(methods=["geometry"]))]
     lines: list[str] = []
     rows = E.evaluate(train, test, grid, progress=lines.append)
@@ -284,8 +334,11 @@ def test_evaluation_with_own_photos(tmp_path):
 
 
 def test_rails_at_the_image_border_are_not_the_part():
-    """Bright guide rails along the belt (top/bottom border): the part is still found and complete –
-    the border rule alone took the dark belt for the part and the trigger never fired."""
+    """Bright guide rails along the belt (top/bottom border).
+
+    The part is still found and complete – the border rule alone took the dark belt for the part
+    and the trigger never fired.
+    """
     rng = np.random.default_rng(14)
     for frame in frames("A", "front", 3, rng):
         frame[:40], frame[-40:] = 150, 150  # rails, as bright as the metal part

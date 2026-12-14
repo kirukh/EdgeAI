@@ -27,7 +27,10 @@ class FakeBus:
         return "".join(chr(v) for a, r, v in self.writes if a == 0x3E and r == 0x40)
 
     def colour(self, addr: int = 0x30) -> tuple[int, int, int]:
-        """Last colour written – registers of display version 5 (0x30) or the older PCA9633 (0x62)."""
+        """Last colour written.
+
+        Registers of display version 5 (0x30) or the older PCA9633 (0x62).
+        """
         regs = (0x06, 0x07, 0x08) if addr == 0x30 else (0x04, 0x03, 0x02)
         rgb = {r: v for a, r, v in self.writes if a == addr and r in regs}
         return rgb[regs[0]], rgb[regs[1]], rgb[regs[2]]
@@ -54,8 +57,11 @@ def test_grove_lcd_writes_both_lines_and_only_what_changed():
 
 
 def test_backlight_registers_of_both_display_versions():
-    """Version 5 (0x30) has the LED mode in register 0x04 – a colour value there switches the LEDs off or
-    makes them blink. The colour goes to 0x06–0x08 there, to 0x04/0x03/0x02 on older displays (0x62)."""
+    """Version 5 (0x30) has the LED mode in register 0x04.
+
+    A colour value there switches the LEDs off or makes them blink. The colour goes to 0x06–0x08
+    there, to 0x04/0x03/0x02 on older displays (0x62).
+    """
     for addr, setup in ((0x30, (0x30, 0x04, 0x15)), (0x62, (0x62, 0x08, 0xAA))):
         bus = FakeBus()
         lcd = GroveLCD(bus, rgb_addr=addr)
@@ -96,7 +102,9 @@ def test_unsure_result_is_orange():
 
 def test_result_turns_blue_when_nothing_happens():
     bus = FakeBus()
-    disp = PartDisplay(LCDConfig(enabled=True, result_seconds=0.3), lambda *_: None, lambda c: GroveLCD(bus))
+    disp = PartDisplay(
+        LCDConfig(enabled=True, result_seconds=0.3), lambda *_: None, lambda c: GroveLCD(bus)
+    )
     try:
         disp.result(5, "OK")
         wait(lambda: disp.shown == ("Part 5", "OK", "OK"), 5)
@@ -116,9 +124,11 @@ def test_display_is_reset_at_start_and_dark_at_the_end():
     disp.ready(0)
     wait(lambda: disp.shown == ("Part 0", "Ready", "idle"), 5)
     first = bus.writes[:6]
-    assert [w for w in first if w[0] == 0x3E][:3] == [(0x3E, 0x80, 0x28)] * 3  # power-on initialisation
+    # power-on initialisation
+    assert [w for w in first if w[0] == 0x3E][:3] == [(0x3E, 0x80, 0x28)] * 3
     assert (0x3E, 0x80, 0x01) in bus.writes  # cleared
-    assert bus.writes.index((0x30, 0x00, 0x07)) < bus.writes.index((0x30, 0x04, 0x15))  # backlight reset, LEDs on
+    # backlight reset, LEDs on
+    assert bus.writes.index((0x30, 0x00, 0x07)) < bus.writes.index((0x30, 0x04, 0x15))
     disp.close()
     assert disp.shown == ("", "", "off") and bus.colour() == (0, 0, 0)
     assert bus.writes[-4] == (0x3E, 0x80, 0x01)  # text cleared at the end
@@ -127,7 +137,9 @@ def test_display_is_reset_at_start_and_dark_at_the_end():
 def test_missing_display_is_reported_once_and_does_not_stop_anything():
     messages: list[tuple[str, str]] = []
     disp = PartDisplay(
-        LCDConfig(enabled=True), lambda lvl, txt: messages.append((lvl, txt)), lambda c: GroveLCD(FakeBus(True))
+        LCDConfig(enabled=True),
+        lambda lvl, txt: messages.append((lvl, txt)),
+        lambda c: GroveLCD(FakeBus(True)),
     )
     try:
         disp.result(1, "OK")
@@ -141,7 +153,7 @@ def test_missing_display_is_reported_once_and_does_not_stop_anything():
 
 def test_disabled_display_does_nothing():
     calls: list[LCDConfig] = []
-    disp = PartDisplay(LCDConfig(), lambda *_: None, lambda c: calls.append(c))
+    disp = PartDisplay(LCDConfig(), lambda *_: None, calls.append)
     disp.result(1, "OK")
     disp.close()
     assert not calls and disp.shown is None
@@ -169,7 +181,11 @@ def test_inspection_counts_parts_on_the_display(make_system):
     wait(lambda: s.part_count >= 3, 120)
     with s.lock:  # no further result while checking
         last = s.results.history[0]
-        want = (f"Part {s.part_count}", "OK" if last["status"] == "OK" else "NOT OK", last["status"])
+        want = (
+            f"Part {s.part_count}",
+            "OK" if last["status"] == "OK" else "NOT OK",
+            last["status"],
+        )
         wait(lambda: s.lcd.shown == want, 10)
         s.stop_inspection()
     wait(lambda: s.lcd.shown == (f"Part {s.part_count}", "Stopped", "idle"), 10)

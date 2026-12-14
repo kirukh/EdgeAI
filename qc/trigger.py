@@ -5,8 +5,9 @@ Three modes (``trigger.mode``):
 * ``pass``  – continuous belt: capture when the part crosses the image centre, or when it rests
   inside the centre band.
 * ``still`` – stop-and-go belt: capture only once the part has rested inside the centre band for
-  ``still_frames`` frames, so the image is never taken while the part moves or brakes. A part that
-  leaves the band without stopping is still captured (in motion) and counted in ``moving_captures``.
+  ``still_frames`` frames, so the image is never taken while the part moves or brakes. A part
+  that leaves the band without stopping is still captured (in motion) and counted in
+  ``moving_captures``.
 * ``manual`` – no belt: the trigger never fires. A part is laid under the camera and captured with
   the button (``QCSystem.manual_capture``); the trigger only reports whether a part is visible.
 """
@@ -22,12 +23,15 @@ import numpy as np
 from .alignment import PartDetection, detect_part, resize_to_width, to_gray
 from .config import LocalizationConfig, TriggerConfig
 
-STILL_TOLERANCE = 0.004  # "still": centroid movement over still_frames frames (fraction of the image size)
+# "still": centroid movement over still_frames frames (fraction of the image size)
+STILL_TOLERANCE = 0.004
 
 
 class PartTrigger:
-    """Fires exactly one capture per part – when it crosses the image centre
-    or rests inside the centre band (conveyor stopped)."""
+    """Fires exactly one capture per part.
+
+    When it crosses the image centre or rests inside the centre band (conveyor stopped).
+    """
 
     def __init__(self, cfg: TriggerConfig, loc: LocalizationConfig):
         self.cfg = cfg
@@ -37,7 +41,8 @@ class PartTrigger:
         self.misses = 0
         self.last_det: PartDetection | None = None
         self.scale = 1.0
-        self.track: deque[float] = deque(maxlen=max(2, cfg.still_frames))  # positions in the centre band
+        # positions in the centre band
+        self.track: deque[float] = deque(maxlen=max(2, cfg.still_frames))
         self.moving_captures = 0  # "still": parts that did not stop and were captured in motion
 
     def update(self, frame: np.ndarray) -> bool:
@@ -54,13 +59,24 @@ class PartTrigger:
         if self.cfg.mode == "manual":
             self.prev_pos = pos
             return False
-        if det is not None and pos is not None and abs(pos) < self.cfg.center_band_ratio and det.complete:
+        if (
+            det is not None
+            and pos is not None
+            and abs(pos) < self.cfg.center_band_ratio
+            and det.complete
+        ):
             self.misses = 0
             self.track.append(pos)
             if self.armed:
                 fire = self._still() if self.cfg.mode == "still" else self._crossed_or_still(pos)
         else:
-            if self.cfg.mode == "still" and self.armed and self.track and det is not None and det.complete:
+            if (
+                self.cfg.mode == "still"
+                and self.armed
+                and self.track
+                and det is not None
+                and det.complete
+            ):
                 fire = True  # left the centre band without stopping – capture it anyway, in motion
                 self.moving_captures += 1
             self.track.clear()
@@ -81,11 +97,17 @@ class PartTrigger:
     def _still(self) -> bool:
         if self.track.maxlen != self.cfg.still_frames:  # setting changed at run time
             self.track = deque(self.track, maxlen=max(2, self.cfg.still_frames))
-        return len(self.track) == self.track.maxlen and max(self.track) - min(self.track) < STILL_TOLERANCE
+        return (
+            len(self.track) == self.track.maxlen
+            and max(self.track) - min(self.track) < STILL_TOLERANCE
+        )
 
     @property
     def position(self) -> tuple[float, float]:
-        """Centre of the last detected part as a fraction of the image size ((−1, −1) without a part)."""
+        """Centre of the last detected part as a fraction of the image size.
+
+        (−1, −1) if there is no part.
+        """
         det = self.last_det
         if det is None:
             return (-1.0, -1.0)
@@ -111,4 +133,11 @@ class PartTrigger:
         if self.last_det is not None:
             s = img.shape[1] / (self.cfg.detect_width)
             c = (self.last_det.contour.astype(np.float32) * s).astype(np.int32)
-            cv2.drawContours(img, [c], -1, (255, 200, 0) if self.last_det.complete else (100, 100, 100), 1, cv2.LINE_AA)
+            cv2.drawContours(
+                img,
+                [c],
+                -1,
+                (255, 200, 0) if self.last_det.complete else (100, 100, 100),
+                1,
+                cv2.LINE_AA,
+            )

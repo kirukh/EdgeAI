@@ -1,8 +1,10 @@
 """Grove-LCD RGB Backlight (16 × 2 characters, I²C) next to the conveyor: piece counter and result.
 
     ┌────────────────┐
-    │Part 128        │   line 1: running number of the inspected part (OK + NOK since the last reset)
+    │Part 128        │   line 1: running number of the inspected part
     │OK              │   line 2: result of that part – backlight green (OK) or red (NOT OK)
+
+The running number counts OK + NOK parts since the last counter reset.
     └────────────────┘
 
 Backlight: green = OK, red = NOT OK, blue = nothing happening (inspection stopped, waiting for the
@@ -12,10 +14,13 @@ The display sits on the Pi's I²C bus 1 (Grove pins SDA/SCL, 3.3 V or 5 V, GND).
 chips: the text controller (address 0x3e) and the backlight. The backlight chip differs between
 the versions of the display, with different registers (as in Seeed's own library rgb_lcd.cpp):
 
-* version 5, address 0x30: reset 0x00 ← 0x07, all LEDs on 0x04 ← 0x15; red/green/blue = 0x06/0x07/0x08
-  (register 0x04 is the LED MODE there – writing a colour value into it makes the LEDs blink or go off)
-* older versions, address 0x62 (PCA9633): 0x00 ← 0, 0x01 ← 0, 0x08 ← 0xAA; red/green/blue = 0x04/0x03/0x02
- I²C is slow (a few ms per character), so the display is written by its
+* version 5, address 0x30: reset 0x00 ← 0x07, all LEDs on 0x04 ← 0x15;
+  red/green/blue = 0x06/0x07/0x08 (register 0x04 is the LED MODE there – writing a colour value
+  into it makes the LEDs blink or go off)
+* older versions, address 0x62 (PCA9633): 0x00 ← 0, 0x01 ← 0, 0x08 ← 0xAA;
+  red/green/blue = 0x04/0x03/0x02
+
+I²C is slow (a few ms per character), so the display is written by its
 own thread – the inspection never waits for it. If the display is missing or the bus fails, a
 warning is logged once and the inspection carries on without it.
 
@@ -60,7 +65,9 @@ def open_bus(number: int) -> Bus:
             continue
         bus: Bus = module.SMBus(number)
         return bus
-    raise RuntimeError("Python package for I2C missing – install it with:  sudo apt install python3-smbus")
+    raise RuntimeError(
+        "Python package for I2C missing – install it with:  sudo apt install python3-smbus"
+    )
 
 
 def address(value: int | str) -> int:
@@ -77,7 +84,10 @@ def fit(text: str) -> str:
 
 
 class GroveLCD:
-    """Text and backlight of the Grove-LCD RGB Backlight (direct I²C commands, no library needed)."""
+    """Text and backlight of the Grove-LCD RGB Backlight.
+
+    Uses direct I²C commands, no display library is needed.
+    """
 
     def __init__(self, bus: Bus, lcd_addr: int = 0x3E, rgb_addr: int = 0x30):
         self.bus, self.lcd_addr, self.rgb_addr = bus, lcd_addr, rgb_addr
@@ -87,7 +97,9 @@ class GroveLCD:
 
     def reset(self) -> None:
         """Full reset of text and backlight – whatever another program left on the display is gone.
-        The text controller is initialised like after power-on (function set three times)."""
+
+        The text controller is initialised like after power-on (function set three times).
+        """
         time.sleep(0.05)
         for wait in (0.0045, 0.00015, 0.00015):
             self.bus.write_byte_data(self.lcd_addr, 0x80, 0x28)  # 2 lines, 5×8 dots
@@ -101,7 +113,8 @@ class GroveLCD:
         if self.v5:
             self.bus.write_byte_data(rgb_addr, 0x00, 0x07)  # reset the backlight chip
             time.sleep(0.001)
-            self.bus.write_byte_data(rgb_addr, 0x04, 0x15)  # all three LEDs on (brightness from 0x06–0x08)
+            # all three LEDs on (brightness from 0x06–0x08)
+            self.bus.write_byte_data(rgb_addr, 0x04, 0x15)
         else:  # PCA9633
             self.bus.write_byte_data(rgb_addr, 0x00, 0x00)  # normal mode
             self.bus.write_byte_data(rgb_addr, 0x01, 0x00)
@@ -150,7 +163,9 @@ class PartDisplay:
         connect: Callable[[LCDConfig], Any] | None = None,
     ):
         self.cfg, self.log = cfg, log
-        self._connect = connect or (lambda c: GroveLCD(open_bus(c.bus), address(c.lcd_address), address(c.rgb_address)))
+        self._connect = connect or (
+            lambda c: GroveLCD(open_bus(c.bus), address(c.lcd_address), address(c.rgb_address))
+        )
         self._cv = threading.Condition()
         self._want: tuple[str, str, str] | None = None
         self._stop = False
@@ -171,20 +186,30 @@ class PartDisplay:
         self._show(self.cfg.line1.format(n=count), self.cfg.stopped_text, "idle")
 
     def result(self, count: int, status: str, unsure: bool = False) -> None:
-        """Result of an inspected part: ``count`` = its running number, ``status`` OK / NOK / NO_PART;
-        ``unsure`` (close to the limit) → orange backlight, e.g. "CHECK: OK"."""
-        text = {"OK": self.cfg.ok_text, "NOK": self.cfg.nok_text}.get(status, self.cfg.no_part_text)
+        """Result of an inspected part.
+
+        ``count`` = its running number, ``status`` OK / NOK / NO_PART; ``unsure`` (close to the
+        limit) → orange backlight, e.g. "CHECK: OK".
+        """
+        text = {"OK": self.cfg.ok_text, "NOK": self.cfg.nok_text}.get(
+            status, self.cfg.no_part_text
+        )
         if unsure and status in ("OK", "NOK"):
             self._show(self.cfg.line1.format(n=count), f"{self.cfg.unsure_text}: {text}", "UNSURE")
             return
         self._show(self.cfg.line1.format(n=count), text, status)
 
     def close(self) -> None:
-        """Program ends: the display is cleared and switched dark, then the display thread stops."""
+        """Program ends.
+
+        The display is cleared and switched dark, then the display thread stops.
+        """
         if self._thread is not None and self.error is None:
             self._show("", "", "off")
             with self._cv:
-                self._cv.wait_for(lambda: self.shown is not None and self.shown[2] == "off", timeout=2)
+                self._cv.wait_for(
+                    lambda: self.shown is not None and self.shown[2] == "off", timeout=2
+                )
         with self._cv:
             self._stop = True
             self._cv.notify_all()
@@ -200,17 +225,21 @@ class PartDisplay:
             self._cv.notify_all()
 
     def _run(self) -> None:
+        """Display thread: writes the newest state; I²C errors never reach the inspection."""
         lcd = None
         while True:
             with self._cv:
                 shown = self.shown
-                # a result stays green/red for result_seconds; without a new part the display turns blue
+                # a result stays green/red for result_seconds; without a new part the display turns
+                # blue
                 hold = (
                     self.cfg.result_seconds
                     if shown and shown[2] not in ("idle", "off") and self.cfg.result_seconds > 0
                     else None
                 )
-                if not self._cv.wait_for(lambda: self._stop or self._want is not None, timeout=hold):
+                if not self._cv.wait_for(
+                    lambda: self._stop or self._want is not None, timeout=hold
+                ):
                     assert shown is not None
                     self._want = (shown[0], self.cfg.ready_text, "idle")
                 if self._stop:
@@ -235,8 +264,9 @@ class PartDisplay:
                 if self.error is None:
                     self.log(
                         "warn",
-                        f"LCD display not reachable ({e}). Check the cable (SDA/SCL), that I2C is switched on "
-                        "(sudo raspi-config → Interface Options → I2C) and the addresses in config.json (lcd).",
+                        f"LCD display not reachable ({e}). Check the cable (SDA/SCL), that I2C is "
+                        "switched on (sudo raspi-config → Interface Options → I2C) and the "
+                        "addresses in config.json (lcd).",
                     )
                 self.error = str(e)
                 time.sleep(1.0)

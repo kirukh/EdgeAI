@@ -1,4 +1,7 @@
-"""``diff`` – reference image comparison: z-score map against the mean and spread image of the good parts."""
+"""``diff`` – reference image comparison.
+
+Z-score map against the mean and spread image of the good parts.
+"""
 
 from __future__ import annotations
 
@@ -23,7 +26,10 @@ from .base import (
 
 
 class DiffMethod(Method):
-    """Reference image comparison: z-score map against the mean and spread image of the good parts."""
+    """Reference image comparison.
+
+    Z-score map against the mean and spread image of the good parts.
+    """
 
     name = "diff"
 
@@ -44,12 +50,19 @@ class DiffMethod(Method):
         return z
 
     def fit(self, samples: list[AlignedPart], accepted: Collection[int] = ()) -> None:
-        """Mean and spread image of the good parts; threshold from leave-one-out; tolerance map of accepted parts."""
+        """Mean and spread image of the good parts.
+
+        Threshold from leave-one-out; tolerance map of accepted parts.
+        """
         normal, acc = split_accepted(len(samples), accepted)
         all_x = np.stack([self._rep(s) for s in samples])
         X = all_x[normal]
-        filled = (np.mean([samples[i].filled_mask > 0 for i in normal], axis=0) > 0.5).astype(np.uint8)
-        self.region = (cv2.dilate(filled, np.ones((self.kernel(9),) * 2, np.uint8)) > 0).astype(np.float32)
+        filled = (np.mean([samples[i].filled_mask > 0 for i in normal], axis=0) > 0.5).astype(
+            np.uint8
+        )
+        self.region = (cv2.dilate(filled, np.ones((self.kernel(9),) * 2, np.uint8)) > 0).astype(
+            np.float32
+        )
         floor = self.cfg.diff_sigma_floor
         self.mean = X.mean(0)
         self.std = np.maximum(X.std(0, ddof=1) if len(X) > 1 else np.zeros_like(self.mean), floor)
@@ -66,7 +79,10 @@ class DiffMethod(Method):
         self.min_area = float(max(floor_area, 1.5 * max(loo, default=0)))
         self.suspects = {}
         for i in robust_outliers(loo, floor_area, self.cfg.screen_k):
-            self._flag(normal[i], f"differs from the other references in the image comparison ({loo[i]:.0f} px)")
+            self._flag(
+                normal[i],
+                f"differs from the other references in the image comparison ({loo[i]:.0f} px)",
+            )
         if acc:  # accepted deviations are tolerated where they are – the global threshold stays
             devs = [np.abs(all_x[i] - self.mean) for i in sorted(acc)]
             marked = [d / self.std * self.region > self.cfg.diff_z_threshold / 2 for d in devs]
@@ -78,10 +94,17 @@ class DiffMethod(Method):
         }
 
     def _clean(self, b: np.ndarray) -> np.ndarray:
-        return cv2.morphologyEx(b.astype(np.uint8), cv2.MORPH_OPEN, np.ones((self.kernel(3),) * 2, np.uint8))
+        return cv2.morphologyEx(
+            b.astype(np.uint8), cv2.MORPH_OPEN, np.ones((self.kernel(3),) * 2, np.uint8)
+        )
 
-    def score(self, s: AlignedPart, sens: float = 1.0, mm_per_px: float | None = None) -> MethodResult:
-        """Regions whose z-score exceeds the threshold over at least the learned minimum area are defects."""
+    def score(
+        self, s: AlignedPart, sens: float = 1.0, mm_per_px: float | None = None
+    ) -> MethodResult:
+        """Defects: regions whose z-score exceeds the threshold.
+
+        A region counts only if it covers at least the learned minimum area.
+        """
         sens = max(float(sens), 1e-3)
         z = self._zmap(self._rep(s), self.mean, self.std)
         zt = self.cfg.diff_z_threshold / sens
@@ -92,16 +115,27 @@ class DiffMethod(Method):
             return f"{px * mm_per_px**2:.1f} mm²" if mm_per_px else f"{px:.0f} px"
 
         defects = [
-            Defect("SURFACE", self.name, bbox, f"{area_text(area)}, max z = {float(z[m].max()):.1f}", area / min_area)
+            Defect(
+                "SURFACE",
+                self.name,
+                bbox,
+                f"{area_text(area)}, max z = {float(z[m].max()):.1f}",
+                area / min_area,
+            )
             for area, bbox, m in comps
         ]
         score = largest / min_area  # the largest region – defect or not
         heat = np.clip(z / (2 * zt), 0, 1).astype(np.float32)
         res = MethodResult(self.name, not defects, float(score), defects, heat)
         res.measurements = [
-            {"feature": "Surface (image comparison)", "kind": "area", "area": round(float(largest), 1),
-             "area_tol": round(float(min_area), 1), "status": "ok" if not defects else "surface"}
-        ]  # fmt: skip
+            {
+                "feature": "Surface (image comparison)",
+                "kind": "area",
+                "area": round(float(largest), 1),
+                "area_tol": round(float(min_area), 1),
+                "status": "ok" if not defects else "surface",
+            }
+        ]
         return res
 
     def state(self) -> tuple[dict[str, Any], dict[str, np.ndarray]]:

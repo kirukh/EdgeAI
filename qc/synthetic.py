@@ -71,7 +71,9 @@ def outline_of(spec: dict[str, Any]) -> np.ndarray:
     if "outline" in spec:
         return np.array(spec["outline"], np.float64)
     pw, ph = spec["size"]
-    return np.array([[-pw / 2, -ph / 2], [pw / 2, -ph / 2], [pw / 2, ph / 2], [-pw / 2, ph / 2]], np.float64)
+    return np.array(
+        [[-pw / 2, -ph / 2], [pw / 2, -ph / 2], [pw / 2, ph / 2], [-pw / 2, ph / 2]], np.float64
+    )
 
 
 def _random_inside(
@@ -124,9 +126,11 @@ class PartInstance:
     corner_idx: int = 0
     defect: str | None = None
     texture_seed: int = 0
-    corner_radii: list[float] = field(default_factory=list)  # per outline corner (empty = sharp corners)
+    # per outline corner (empty = sharp corners)
+    corner_radii: list[float] = field(default_factory=list)
     chamfer: float = 0.0  # width of the deburred band along the outer edge (px)
-    # defects of the edge: rough stretch {"corner": i, "amp": px} / deeper chamfer {"x", "y", "radius", "width"}
+    # defects of the edge: rough stretch {"corner": i, "amp": px} / deeper chamfer {"x", "y",
+    # "radius", "width"}
     rough_edge: dict[str, Any] | None = None
     chamfer_defect: dict[str, Any] | None = None
     burrs: list[dict[str, Any]] = field(default_factory=list)  # material left standing into a hole
@@ -137,9 +141,14 @@ def _edge_defect(part: PartInstance, defect: str, rng: np.random.Generator) -> N
     poly = part.outline
     if defect == "radius":  # one corner milled with a clearly different radius
         i, r = int(rng.integers(len(poly))), part.corner_radii[0]
-        part.corner_radii[i] = r + rng.uniform(7, 11) if r < 12 or rng.random() < 0.5 else r - rng.uniform(7, 10)
+        part.corner_radii[i] = (
+            r + rng.uniform(7, 11) if r < 12 or rng.random() < 0.5 else r - rng.uniform(7, 10)
+        )
     elif defect == "rough_edge":  # chatter marks: the edge after one corner is jagged
-        part.rough_edge = {"corner": int(rng.integers(len(poly))), "amp": float(rng.uniform(1.6, 2.4))}
+        part.rough_edge = {
+            "corner": int(rng.integers(len(poly))),
+            "amp": float(rng.uniform(1.6, 2.4)),
+        }
     elif defect == "chamfer":  # deburred too deep along a stretch of the edge
         i = int(rng.integers(len(poly)))
         mid = (poly[i] + poly[(i + 1) % len(poly)]) / 2
@@ -154,11 +163,18 @@ def _edge_defect(part: PartInstance, defect: str, rng: np.random.Generator) -> N
         r = h.get("r", min(h.get("w", 20), h.get("h", 20)) / 2)
         ang, size = rng.uniform(0, 2 * math.pi), float(rng.uniform(3.5, 4.5))
         d = r + size - float(rng.uniform(2.8, 3.4))  # how far the burr reaches into the hole
-        part.burrs.append({"x": h["x"] + d * math.cos(ang), "y": h["y"] + d * math.sin(ang), "r": size})
+        part.burrs.append(
+            {"x": h["x"] + d * math.cos(ang), "y": h["y"] + d * math.sin(ang), "r": size}
+        )
 
 
-def make_part(type_name: str = "A", defect: str | None = None, rng: np.random.Generator | None = None) -> PartInstance:
-    """Synthetic part of a type, optionally with one defect (see ``DEFECTS``), with small natural variation."""
+def make_part(
+    type_name: str = "A", defect: str | None = None, rng: np.random.Generator | None = None
+) -> PartInstance:
+    """Synthetic part of a type.
+
+    Optionally with one defect (see ``DEFECTS``), with small natural variation.
+    """
     rng = rng or np.random.default_rng()
     spec = PART_TYPES[type_name]
     holes = copy.deepcopy(spec["holes"])
@@ -167,7 +183,9 @@ def make_part(type_name: str = "A", defect: str | None = None, rng: np.random.Ge
         h["x"] += rng.normal(0, 0.5)
         h["y"] += rng.normal(0, 0.5)
     poly = outline_of(spec)
-    part = PartInstance(type_name, poly, holes, defect=defect, texture_seed=int(rng.integers(1 << 30)))
+    part = PartInstance(
+        type_name, poly, holes, defect=defect, texture_seed=int(rng.integers(1 << 30))
+    )
     part.corner_radii = [float(spec.get("corner_radius", 0.0))] * len(poly)
     part.chamfer = float(spec.get("chamfer", 0.0))
 
@@ -198,13 +216,17 @@ def make_part(type_name: str = "A", defect: str | None = None, rng: np.random.Ge
             h["w"] *= f
             h["h"] *= f
     elif defect == "extra":
-        x, y = _random_inside(rng, poly, 22, lambda x, y: all(math.hypot(x - h["x"], y - h["y"]) > 50 for h in holes))
+        x, y = _random_inside(
+            rng, poly, 22, lambda x, y: all(math.hypot(x - h["x"], y - h["y"]) > 50 for h in holes)
+        )
         holes.append({"shape": "circle", "x": x, "y": y, "r": 10})
     elif defect == "scratch":
         x, y = _random_inside(rng, poly, 25)
         ang = rng.uniform(0, math.pi)
         L = rng.uniform(60, 120)
-        part.scratches.append({"x": x, "y": y, "angle": ang, "length": L, "delta": rng.choice([-70, 60])})
+        part.scratches.append(
+            {"x": x, "y": y, "angle": ang, "length": L, "delta": rng.choice([-70, 60])}
+        )
     elif defect == "stain":
         x, y = _random_inside(rng, poly, 25)
         part.stains.append({"x": x, "y": y, "rx": rng.uniform(14, 24), "ry": rng.uniform(9, 16)})
@@ -235,22 +257,32 @@ def edge_polygon(part: PartInstance, rng: np.random.Generator) -> np.ndarray:
             ang0, ang1 = math.atan2(a0[1], a0[0]), math.atan2(a1[1], a1[0])
             d = (ang1 - ang0 + math.pi) % (2 * math.pi) - math.pi  # the short way round
             pts += [
-                centre + r * np.array([math.cos(ang0 + d * k / 12), math.sin(ang0 + d * k / 12)]) for k in range(13)
+                centre + r * np.array([math.cos(ang0 + d * k / 12), math.sin(ang0 + d * k / 12)])
+                for k in range(13)
             ]
         else:
             pts.append(v.astype(np.float64))
-        if part.rough_edge and part.rough_edge["corner"] == i:  # jagged stretch on the edge to the next corner
+        # jagged stretch on the edge to the next corner
+        if part.rough_edge and part.rough_edge["corner"] == i:
             edge = nxt - v
             length = float(np.linalg.norm(edge))
             normal = np.array([-edge[1], edge[0]]) / length
             for s in np.arange(0.3 * length, 0.7 * length, 3.0):
-                pts.append(v + edge * s / length + normal * rng.uniform(-1, 1) * part.rough_edge["amp"])
+                pts.append(
+                    v + edge * s / length + normal * rng.uniform(-1, 1) * part.rough_edge["amp"]
+                )
     return np.array(pts, np.float64)
 
 
 def _draw_hole(
-    img: np.ndarray, h: dict[str, Any], cx: float, cy: float, value: float, thickness: int = cv2.FILLED
+    img: np.ndarray,
+    h: dict[str, Any],
+    cx: float,
+    cy: float,
+    value: float,
+    thickness: int = cv2.FILLED,
 ) -> None:
+    """Draw hole ``h`` of a part centred at (cx, cy); 8× sub-pixel precision via ``shift=3``."""
     if h["shape"] == "circle":
         cv2.circle(
             img,
@@ -263,7 +295,10 @@ def _draw_hole(
         )
     else:
         x0, y0 = cx + h["x"] - h["w"] / 2, cy + h["y"] - h["h"] / 2
-        pts = np.array([[x0, y0], [x0 + h["w"], y0], [x0 + h["w"], y0 + h["h"]], [x0, y0 + h["h"]]]) * 8
+        pts = (
+            np.array([[x0, y0], [x0 + h["w"], y0], [x0 + h["w"], y0 + h["h"]], [x0, y0 + h["h"]]])
+            * 8
+        )
         pts = pts.round().astype(np.int32)
         if thickness == cv2.FILLED:
             cv2.fillPoly(img, [pts], value, cv2.LINE_AA, shift=3)
@@ -281,8 +316,11 @@ def render_layers(part: PartInstance, lighting: str, scale: float = 1.0) -> Laye
     W, H = int(2 * ext[0] + 2 * pad), int(2 * ext[1] + 2 * pad)
     cx, cy = W / 2, H / 2
     rng = np.random.default_rng(part.texture_seed)
-    plain = not (any(part.corner_radii) or part.rough_edge)  # (burrs are drawn into the holes below)
-    poly = part.outline if plain else edge_polygon(part, np.random.default_rng(part.texture_seed + 1))
+    # (burrs are drawn into the holes below)
+    plain = not (any(part.corner_radii) or part.rough_edge)
+    poly = (
+        part.outline if plain else edge_polygon(part, np.random.default_rng(part.texture_seed + 1))
+    )
 
     alpha: np.ndarray = np.zeros((H, W), np.float32)
     pts = poly + np.array([cx, cy])  # shift the polygon (NumPy vector addition)
@@ -312,7 +350,8 @@ def render_layers(part: PartInstance, lighting: str, scale: float = 1.0) -> Laye
     layer: np.ndarray = base[None, None, :] + tex[:, :, None]
 
     m: np.ndarray
-    if part.chamfer or part.chamfer_defect:  # deburred band along the outer edge: reflects the light differently
+    # deburred band along the outer edge: reflects the light differently
+    if part.chamfer or part.chamfer_defect:
         solid = np.zeros((H, W), np.float32)
         cv2.fillPoly(solid, [(pts * 8).round().astype(np.int32)], 1.0, cv2.LINE_AA, shift=3)
         depth = cv2.distanceTransform((solid > 0.5).astype(np.uint8), cv2.DIST_L2, 5)
@@ -346,9 +385,22 @@ def render_layers(part: PartInstance, lighting: str, scale: float = 1.0) -> Laye
 
     for s in part.stains:
         m = np.zeros((H, W), np.float32)
-        cv2.ellipse(m, (int(cx + s["x"]), int(cy + s["y"])), (int(s["rx"]), int(s["ry"])), 20, 0, 360, 1.0, cv2.FILLED)
+        cv2.ellipse(
+            m,
+            (int(cx + s["x"]), int(cy + s["y"])),
+            (int(s["rx"]), int(s["ry"])),
+            20,
+            0,
+            360,
+            1.0,
+            cv2.FILLED,
+        )
         m = cv2.GaussianBlur(m, (0, 0), 4)
-        rust = np.array([40, 80, 150], np.float32) if lighting == "front" else np.array([45, 50, 60], np.float32)
+        rust = (
+            np.array([40, 80, 150], np.float32)
+            if lighting == "front"
+            else np.array([45, 50, 60], np.float32)
+        )
         layer = layer * (1 - 0.8 * m[:, :, None]) + rust[None, None, :] * 0.8 * m[:, :, None]
 
     layer = np.clip(layer, 0, 255)
@@ -373,6 +425,42 @@ def belt_background(size: tuple[int, int], lighting: str, rng: np.random.Generat
     return out
 
 
+@dataclass(frozen=True)
+class CameraEffects:
+    """Optional image degradations for robustness tests; all are off by default.
+
+    They model effects that commonly hide small defects on a production line:
+    motion blur, defocus and specular reflections on machined metal.
+    """
+
+    motion_blur_px: int = 0  # length of a horizontal motion-blur kernel (0 = off)
+    defocus_sigma: float = 0.0  # Gaussian defocus in px (0 = off)
+    glare_strength: float = 0.0  # brightness of a specular highlight on the part (0 = off)
+
+    def apply(
+        self, frame: np.ndarray, part_mask: np.ndarray | None, rng: np.random.Generator
+    ) -> np.ndarray:
+        """Returns ``frame`` (float, BGR) with the enabled effects applied."""
+        if self.defocus_sigma > 0:
+            frame = cv2.GaussianBlur(frame, (0, 0), float(self.defocus_sigma))
+        if self.motion_blur_px > 1:
+            k = int(self.motion_blur_px) | 1  # odd kernel length, so the blur stays centred
+            frame = cv2.filter2D(frame, -1, np.full((1, k), 1.0 / k, np.float32))
+        if self.glare_strength > 0 and part_mask is not None:
+            h, w = part_mask.shape
+            glare = np.zeros((h, w), np.float32)
+            centre = (int(rng.uniform(0.2, 0.8) * w), int(rng.uniform(0.2, 0.8) * h))
+            axes = (
+                max(8, int(rng.uniform(0.04, 0.12) * w)),
+                max(6, int(rng.uniform(0.03, 0.09) * h)),
+            )
+            cv2.ellipse(glare, centre, axes, rng.uniform(0, 180), 0, 360, 1.0, cv2.FILLED)
+            # only on the part
+            glare = cv2.GaussianBlur(glare, (0, 0), max(axes) / 3.0) * part_mask
+            frame = frame + np.clip(glare[:, :, None] * float(self.glare_strength), 0, 255)
+        return frame
+
+
 def compose(
     part: PartInstance | None,
     pose: tuple[float, float, float],
@@ -382,20 +470,24 @@ def compose(
     layers: Layers | None = None,
     background: np.ndarray | None = None,
     noise: np.ndarray | None = None,
-    motion_blur_px: int = 0,
-    defocus_sigma: float = 0.0,
-    glare_strength: float = 0.0,
+    effects: CameraEffects | None = None,
 ) -> np.ndarray:
     """Places the part (pose: cx, cy, angle in degrees) on the belt and simulates camera effects.
 
-    ``noise``: pre-generated sensor noise (σ = 2.5) – the simulator reuses a few frames of it, because
-    drawing new random numbers is the slowest step of a frame."""
+    ``noise``: pre-generated sensor noise (σ = 2.5) – the simulator reuses a few frames of it,
+    because drawing new random numbers is the slowest step of a frame.
+    """
     rng = rng or np.random.default_rng()
     w, h = frame_size
     scale = w / 640.0
-    frame = background.copy() if background is not None else belt_background(frame_size, lighting, rng)
+    frame = (
+        background.copy() if background is not None else belt_background(frame_size, lighting, rng)
+    )
+    part_mask = None
     if part is not None:
-        layer, alpha, (lcx, lcy) = layers if layers is not None else render_layers(part, lighting, scale)
+        layer, alpha, (lcx, lcy) = (
+            layers if layers is not None else render_layers(part, lighting, scale)
+        )
         cx, cy, ang = pose
         M = cv2.getRotationMatrix2D((lcx, lcy), ang, 1.0)
         M[0, 2] += cx * scale - lcx
@@ -403,48 +495,55 @@ def compose(
         lw = cv2.warpAffine(layer, M, (w, h), flags=cv2.INTER_LINEAR)
         aw = cv2.warpAffine(alpha, M, (w, h), flags=cv2.INTER_LINEAR)[:, :, None]
         frame = frame * (1 - aw) + lw * aw
+        part_mask = aw[:, :, 0]
 
     gain = rng.uniform(0.95, 1.05)  # small lighting fluctuation
     if noise is None:
         noise = rng.normal(0, 2.5, frame.shape).astype(np.float32)
     frame = frame * gain + noise
     frame = cv2.GaussianBlur(np.clip(frame, 0, 255), (0, 0), 0.6)
-    # Optional camera/line effects for robustness testing. Defaults are zero, so the normal
-    # simulator remains unchanged. These model effects that commonly limit small-defect visibility:
-    # motion blur, defocus and specular reflections on machined metal.
-    if defocus_sigma > 0:
-        frame = cv2.GaussianBlur(frame, (0, 0), float(defocus_sigma))
-    if motion_blur_px > 1:
-        k = int(motion_blur_px)
-        if k % 2 == 0:
-            k += 1
-        kernel = np.zeros((1, k), np.float32)
-        kernel[0] = 1.0 / k
-        frame = cv2.filter2D(frame, -1, kernel)
-    if glare_strength > 0 and part is not None:
-        # A soft, saturated highlight constrained to the part mask.
-        g = np.zeros((h, w), np.float32)
-        gx = int(rng.uniform(0.2, 0.8) * w)
-        gy = int(rng.uniform(0.2, 0.8) * h)
-        rx = max(8, int(rng.uniform(0.04, 0.12) * w))
-        ry = max(6, int(rng.uniform(0.03, 0.09) * h))
-        cv2.ellipse(g, (gx, gy), (rx, ry), rng.uniform(0, 180), 0, 360, 1.0, cv2.FILLED)
-        g = cv2.GaussianBlur(g, (0, 0), max(rx, ry) / 3.0)
-        g *= aw[:, :, 0]
-        frame += np.clip(g[:, :, None] * float(glare_strength), 0, 255)
+    if effects is not None:
+        frame = effects.apply(frame, part_mask, rng)
     out: np.ndarray = np.clip(frame, 0, 255).astype(np.uint8)
     return out
 
 
 def random_pose(
-    rng: np.random.Generator, allow_flip: bool = True, jitter: float = 30, max_angle: float = 8, any_angle: bool = False
+    rng: np.random.Generator,
+    allow_flip: bool = True,
+    jitter: float = 30,
+    max_angle: float = 8,
+    any_angle: bool = False,
 ) -> tuple[float, float, float]:
-    """Random position/rotation on the belt. ``any_angle`` = parts arrive in any rotation (0–360°)."""
+    """Random position/rotation on the belt.
+
+    ``any_angle`` = parts arrive in any rotation (0–360°).
+    """
     if any_angle:
         ang = rng.uniform(0, 360)
     else:
-        ang = rng.uniform(-max_angle, max_angle) + (180 if allow_flip and rng.random() < 0.5 else 0)
-    return (320 + rng.uniform(-jitter, jitter), 240 + rng.uniform(-jitter * 0.7, jitter * 0.7), ang)
+        ang = rng.uniform(-max_angle, max_angle) + (
+            180 if allow_flip and rng.random() < 0.5 else 0
+        )
+    return (
+        320 + rng.uniform(-jitter, jitter),
+        240 + rng.uniform(-jitter * 0.7, jitter * 0.7),
+        ang,
+    )
+
+
+def random_shot(
+    part_type: str,
+    defect: str | None,
+    lighting: str,
+    rng: np.random.Generator,
+    any_angle: bool = False,
+    effects: CameraEffects | None = None,
+) -> np.ndarray:
+    """One camera image of a random part of ``part_type`` (``defect`` None = good part)."""
+    # drawn before the pose: keeps seeded datasets unchanged
+    part = make_part(part_type, defect, rng)
+    return compose(part, random_pose(rng, any_angle=any_angle), lighting, rng=rng, effects=effects)
 
 
 def generate_dataset(
@@ -456,52 +555,22 @@ def generate_dataset(
     n_per_defect: int = 5,
     seed: int = 0,
     any_angle: bool = False,
-    motion_blur_px: int = 0,
-    defocus_sigma: float = 0.0,
-    glare_strength: float = 0.0,
+    effects: CameraEffects | None = None,
 ) -> Path:
     """Writes train/ (good parts only) and test/ok, test/nok/<defect> as PNG."""
     rng = np.random.default_rng(seed)
     out = Path(out_dir)
-    (out / "train").mkdir(parents=True, exist_ok=True)
-    (out / "test" / "ok").mkdir(parents=True, exist_ok=True)
+
+    def write(folder: Path, name: str, defect: str | None) -> None:
+        folder.mkdir(parents=True, exist_ok=True)
+        image = random_shot(part_type, defect, lighting, rng, any_angle, effects)
+        cv2.imwrite(str(folder / name), image)
+
     for i in range(n_train):
-        cv2.imwrite(
-            str(out / "train" / f"good_{i:03d}.png"),
-            compose(
-                make_part(part_type, None, rng),
-                random_pose(rng, any_angle=any_angle),
-                lighting,
-                rng=rng,
-                motion_blur_px=motion_blur_px,
-                defocus_sigma=defocus_sigma,
-                glare_strength=glare_strength,
-            ),
-        )
+        write(out / "train", f"good_{i:03d}.png", None)
     for i in range(n_test_good):
-        cv2.imwrite(
-            str(out / "test" / "ok" / f"good_{i:03d}.png"),
-            compose(
-                make_part(part_type, None, rng),
-                random_pose(rng, any_angle=any_angle),
-                lighting,
-                rng=rng,
-                motion_blur_px=motion_blur_px,
-                defocus_sigma=defocus_sigma,
-                glare_strength=glare_strength,
-            ),
-        )
+        write(out / "test" / "ok", f"good_{i:03d}.png", None)
     for d in DEFECTS:
-        (out / "test" / "nok" / d).mkdir(parents=True, exist_ok=True)
         for i in range(n_per_defect):
-            img = compose(
-                make_part(part_type, d, rng),
-                random_pose(rng, any_angle=any_angle),
-                lighting,
-                rng=rng,
-                motion_blur_px=motion_blur_px,
-                defocus_sigma=defocus_sigma,
-                glare_strength=glare_strength,
-            )
-            cv2.imwrite(str(out / "test" / "nok" / d / f"{d}_{i:03d}.png"), img)
+            write(out / "test" / "nok" / d, f"{d}_{i:03d}.png", d)
     return out

@@ -25,7 +25,10 @@ class TeachIn:
         self.edges: list[float] = []  # sharpness (10–90 % edge width) of every reference
 
     def start(self, name: str, auto_finish: bool = False) -> None:
-        """Starts a teach-in for ``name`` (``auto_finish``: train as soon as the target count is reached)."""
+        """Starts a teach-in for ``name``.
+
+        ``auto_finish``: train as soon as the target count is reached.
+        """
         name = name.strip()
         if not name:
             raise ValueError("Please enter a name for the part type.")

@@ -1,6 +1,6 @@
 """Inspection methods.
 
-Three methods that can be used individually or combined:
+Four methods that can be used individually or combined (``method.methods`` in config.json):
 
 ``geometry`` – classical image processing
     Holes/cut-outs are segmented as background pixels inside the part
@@ -8,6 +8,11 @@ Three methods that can be used individually or combined:
     matching). Detects: missing holes, holes not drilled through (edge ring
     without see-through), mispositioned, too large/small, wrongly shaped and
     extra holes, as well as outline deviations.
+
+``edge`` – edges along the nominal contour
+    Sub-pixel edge position, roughness and the chamfer band, measured every 2 px along the
+    outline and the cut-outs. Detects: wrong corner radius, burrs and nicks, unclean milled
+    edges, chamfers that are too wide or missing.
 
 ``diff`` – reference image comparison / difference map
     Per-pixel mean and spread image from the good parts; a new part is

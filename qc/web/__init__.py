@@ -21,7 +21,7 @@ from flask.typing import ResponseReturnValue
 
 from ..model import TrainingError
 from ..system import QCSystem
-from . import operator_api, setup_api, tuning_api
+from . import operator_api, setup_api
 from .auth import SetupAuth
 
 STATIC = Path(__file__).parent / "static"
@@ -30,20 +30,24 @@ SECURITY_HEADERS = {
     "X-Frame-Options": "DENY",
     "Referrer-Policy": "no-referrer",
     # only own scripts; inline style attributes are used by the UI templates
-    "Content-Security-Policy": "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; "
-    "frame-ancestors 'none'",
+    "Content-Security-Policy": (
+        "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; "
+        "frame-ancestors 'none'"
+    ),
 }
 
 
 def create_app(system: QCSystem) -> Flask:
-    """Flask app with both blueprints, request checks (CSRF, token), security headers and the page."""
+    """Flask app with both blueprints.
+
+    Request checks (CSRF, token), security headers and the page.
+    """
     app = Flask(__name__, static_folder=None)
     auth = SetupAuth(system.cfg.ui)
     app.extensions["qc_system"] = system
     app.extensions["qc_auth"] = auth
     app.register_blueprint(operator_api.bp)
     app.register_blueprint(setup_api.bp)
-    app.register_blueprint(tuning_api.bp)
 
     @app.before_request
     def _check_request() -> ResponseReturnValue | None:
@@ -74,6 +78,7 @@ def create_app(system: QCSystem) -> Flask:
 
     @app.get("/static/<path:name>")
     def static_file(name: str) -> ResponseReturnValue:
-        return send_from_directory(STATIC, name, max_age=0)  # revalidate (ETag) – no stale UI after an update
+        # revalidate (ETag) – no stale UI after an update
+        return send_from_directory(STATIC, name, max_age=0)
 
     return app

@@ -16,6 +16,7 @@
     "usb_capture": null,
     "usb_format": "MJPG",
     "usb_white_balance_k": 4500,
+    "usb_sharpness": 0,
     "power_line_hz": 50,
     "mm_per_px": null,
     "sim_lighting": "front",
@@ -32,13 +33,15 @@
     "polarity": "auto",
     "min_part_area_ratio": 0.02,
     "min_part_contrast": 25,
+    "detection_blur": 5,
     "border_margin_px": 4,
     "canvas_margin_ratio": 0.12,
     "use_ecc_refine": true,
     "ecc_datum": "auto",
     "rotation_search": "full",
     "allow_mirror": false,
-    "work_width": 960
+    "work_width": 960,
+    "shading_correction": true
   },
   "trigger": {
     "center_band_ratio": 0.12,
@@ -51,6 +54,7 @@
   "method": {
     "methods": [
       "geometry",
+      "edge",
       "diff",
       "pca"
     ],
@@ -65,12 +69,18 @@
     "outline_min_area_px": 80,
     "pos_tol_mm": null,
     "dia_tol_mm": null,
+    "edge_tol_px": 1.2,
+    "edge_rough_px": 0.5,
+    "edge_band_tol": 0.08,
+    "edge_min_run_px": 8.0,
+    "edge_band_run_px": 24.0,
     "screen_references": true,
     "screen_k": 5,
     "screen_max_ratio": 0.25,
     "decision": "fusion",
     "geometry_standalone": 1,
     "diff_standalone": 1,
+    "edge_standalone": 1.0,
     "pca_standalone": 1.5,
     "diff_z_threshold": 6,
     "diff_sigma_floor": 0.04,
@@ -85,6 +95,7 @@
     "models_dir": "data/models",
     "results_dir": "data/results",
     "archive_dir": "data/archive",
+    "database": "data/qc.sqlite",
     "save_ok_images": false,
     "save_nok_images": true,
     "history_size": 50
@@ -92,14 +103,19 @@
   "inspection": {
     "shots_per_part": 3,
     "confirm_margin": 0.5,
-    "tie_is_nok": true
+    "tie_is_nok": true,
+    "average_still": true,
+    "average_frames": 8,
+    "unsure_low": 0.8,
+    "unsure_high": 1.25
   },
   "drift": {
     "window": 20,
     "contrast_tol": 0.15,
     "background_tol": 20,
     "area_tol": 0.03,
-    "sharpness_tol": 0.25
+    "sharpness_tol": 0.25,
+    "clipped_tol": 1.0
   },
   "learning": {
     "enabled": true,
@@ -119,11 +135,28 @@
     "min_exposure_us": 100,
     "max_exposure_us": 8000,
     "max_gain": 4,
+    "min_gain": 1.0,
+    "flicker_free_hz": 0,
     "max_blur_px": 0.5,
     "max_zoom": 2.5,
     "margin_along": 2,
     "margin_across": 1.6,
     "edge_width_max_px": 3
   },
-  "target_reference_count": 15
+  "lcd": {
+    "enabled": false,
+    "bus": 1,
+    "lcd_address": "0x3e",
+    "rgb_address": "0x30",
+    "line1": "Part {n}",
+    "ok_text": "OK",
+    "nok_text": "NOT OK",
+    "no_part_text": "No part",
+    "unsure_text": "CHECK",
+    "ready_text": "Ready",
+    "stopped_text": "Stopped",
+    "result_seconds": 5.0
+  },
+  "target_reference_count": 15,
+  "tuning_profiles": {}
 }

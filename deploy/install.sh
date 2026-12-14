@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Installation on the Raspberry Pi (Raspberry Pi OS Bookworm or newer) – WITH or WITHOUT sudo rights.
 #
-#   cd ~/pi_qc
+#   cd ~/EdgeAI
 #   bash deploy/install.sh                   # install + autostart (service "qc")
 #   bash deploy/install.sh --no-autostart    # install only; start by hand
 #   bash deploy/install.sh --usb             # USB camera instead of the Pi camera (e.g. Pi 5 + Logitech C310)
@@ -16,7 +16,7 @@
 #      waitress – NumPy stays the system version, because picamera2 is built for it
 #      (Bookworm: NumPy 1.x, Trixie: NumPy 2.x).
 #      Only ready-made packages are used (never hours of compiling on the Pi).
-#   4. creates config.json from a preset (Pi 3 + Camera Module v2, or with --usb Pi 5 + USB camera C310)
+#   4. creates config.json from config.example.json with the chosen camera (pi, usb:0 or sim)
 #      and asks for the setup PIN
 #   5. autostart (unless --no-autostart): sudo → system service; without → user service or crontab
 #
@@ -138,23 +138,25 @@ PY
 
 echo "== 4/5 Configuration"
 if [ ! -f config.json ]; then
-  PRESET=config.pi3_imx219.json
-  [ $CAMERA = usb ] && PRESET=config.pi5_usb_c310.json
-  cp "$PRESET" config.json
-  echo "   preset: $PRESET"
+  cp config.example.json config.json
+  echo "   template: config.example.json"
   PIN=""
   if [ -t 0 ]; then
     read -r -p "   Choose a PIN for the setup area (digits, e.g. 4711; empty = random): " PIN || true
   fi
   if [ -z "$PIN" ]; then PIN="$(shuf -i 1000-9999 -n 1)"; fi
-  "$PY" - "$PIN" <<'PY'
+  SOURCE=pi
+  [ $CAMERA = usb ] && SOURCE=usb:0
+  [ $CAMERA = none ] && SOURCE=sim
+  "$PY" - "$PIN" "$SOURCE" <<'PY'
 import json, sys
 p = "config.json"
 c = json.load(open(p))
 c.setdefault("ui", {})["setup_pin"] = sys.argv[1]
+c.setdefault("camera", {})["source"] = sys.argv[2]
 json.dump(c, open(p, "w"), indent=2)
 PY
-  echo "   config.json created – setup PIN: $PIN  (write it down; change it in config.json)"
+  echo "   config.json created – camera: $SOURCE, setup PIN: $PIN  (write it down; change it in config.json)"
 else
   echo "   config.json exists – left unchanged"
 fi

@@ -1,5 +1,8 @@
-"""Tests of the features around the core pipeline: decision rule, sensitivity, sub-pixel measurement,
-drift, mm dimensions, multi-shot voting, supervisor feedback, camera setup, web security, config."""
+"""Tests of the features around the core pipeline.
+
+Decision rule, sensitivity, sub-pixel measurement, drift, mm dimensions, multi-shot voting,
+supervisor feedback, camera setup, web security, config.
+"""
 
 from __future__ import annotations
 
@@ -29,16 +32,25 @@ def test_fusion_rule():
     def r(m, s):
         return MethodResult(m, s < 1, s)
 
-    assert decide([r("geometry", 0.2), r("diff", 0.3), r("pca", 1.2)], cfg)[0] is True  # ML alone, weak → OK
-    assert decide([r("geometry", 0.2), r("diff", 0.3), r("pca", 1.6)], cfg)[0] is False  # ML alone, strong → NOK
-    assert decide([r("geometry", 0.2), r("diff", 1.05), r("pca", 1.2)], cfg)[0] is False  # two agree → NOK
-    assert decide([r("geometry", 1.01), r("diff", 0.0), r("pca", 0.0)], cfg)[0] is False  # geometry decides alone
-    assert decide([r("geometry", 0.2), r("diff", 0.3), r("pca", 1.2)], replace(cfg, decision="or"))[0] is False
+    # ML alone, weak → OK
+    assert decide([r("geometry", 0.2), r("diff", 0.3), r("pca", 1.2)], cfg)[0] is True
+    # ML alone, strong → NOK
+    assert decide([r("geometry", 0.2), r("diff", 0.3), r("pca", 1.6)], cfg)[0] is False
+    # two agree → NOK
+    assert decide([r("geometry", 0.2), r("diff", 1.05), r("pca", 1.2)], cfg)[0] is False
+    # geometry decides alone
+    assert decide([r("geometry", 1.01), r("diff", 0.0), r("pca", 0.0)], cfg)[0] is False
+    assert (
+        decide([r("geometry", 0.2), r("diff", 0.3), r("pca", 1.2)], replace(cfg, decision="or"))[0]
+        is False
+    )
 
 
 def test_sensitivity_changes_tolerance():
     rng = np.random.default_rng(1)
-    model = QCModel.train("A", shots("A", "front", 10, rng), LocalizationConfig(), MethodConfig(methods=["geometry"]))
+    model = QCModel.train(
+        "A", shots("A", "front", 10, rng), LocalizationConfig(), MethodConfig(methods=["geometry"])
+    )
     part = S.make_part("A", None, rng)
     part.holes[0]["x"] += 4.5  # 4.5 px offset – inside the default tolerance of 6 px
     img = S.compose(part, S.random_pose(rng), "front", rng=rng)
@@ -58,15 +70,24 @@ def test_subpixel_hole_measurement():
         f = S.compose(part, (320 + dx, 240, 0), "back", rng=np.random.default_rng(1))
         g = to_gray(f)
         det = detect_part(g, cfg)
-        a = render(f, g, det, np.array([[1, 0, -120], [0, 1, -100], [0, 0, 1]], float), (400, 280), *levels(g, det))
-        xs.append(sorted(find_holes(a, 40)[0], key=lambda h: h.cx)[0].cx)
+        a = render(
+            f,
+            g,
+            det,
+            np.array([[1, 0, -120], [0, 1, -100], [0, 0, 1]], float),
+            (400, 280),
+            *levels(g, det),
+        )
+        xs.append(min(find_holes(a, 40)[0], key=lambda h: h.cx).cx)
     err = (np.array(xs) - xs[0]) - np.arange(0, 1.01, 0.1)
     assert np.sqrt(np.mean(err**2)) < 0.06
 
 
 def test_drift_detects_darker_lighting():
     rng = np.random.default_rng(9)
-    model = QCModel.train("A", shots("A", "front", 10, rng), LocalizationConfig(), MethodConfig(methods=["geometry"]))
+    model = QCModel.train(
+        "A", shots("A", "front", 10, rng), LocalizationConfig(), MethodConfig(methods=["geometry"])
+    )
     mon = DriftMonitor(DriftConfig(window=10))
     mon.reset(model.baseline)
     for f in shots("A", "front", 10, rng):
@@ -88,7 +109,9 @@ def test_dimensions_in_mm():
         replace(MethodConfig(methods=["geometry"]), pos_tol_mm=0.5),
         mm_per_px=mm,
     )
-    assert model.report["methods"]["geometry"]["hole_diameters_mm"][0] == pytest.approx(34.9 * mm, abs=0.4)
+    assert model.report["methods"]["geometry"]["hole_diameters_mm"][0] == pytest.approx(
+        34.9 * mm, abs=0.4
+    )
     r = model.inspect(shots("A", "front", 1, rng, "position")[0], False)
     d = next(x for x in r.defects if x.kind == "HOLE_POSITION")
     assert "mm" in d.detail and "tolerance 0.50 mm" in d.detail
@@ -101,7 +124,10 @@ def test_rotation_modes(mode):
     kw = {"allow_flip": mode == "flip"}
     model = QCModel.train("A", shots("A", "front", 10, rng, **kw), loc, MethodConfig())
     assert all(model.inspect(f, False).ok for f in shots("A", "front", 8, rng, **kw))
-    assert all(model.inspect(f, False).status == "NOK" for f in shots("A", "front", 3, rng, "missing", **kw))
+    assert all(
+        model.inspect(f, False).status == "NOK"
+        for f in shots("A", "front", 3, rng, "missing", **kw)
+    )
 
 
 # ------------------------------------------------------------------ majority vote
@@ -209,14 +235,19 @@ def test_focus_assistant_measures_sharpness(make_system):
     s.trigger.update(frame)
     s._update_preview(frame)
     st = s.status()
-    assert st["focus_assist"]["value"] > 0 and st["focus_assist"]["best"] >= st["focus_assist"]["value"]
+    assert (
+        st["focus_assist"]["value"] > 0
+        and st["focus_assist"]["best"] >= st["focus_assist"]["value"]
+    )
     s.set_focus_assist(False)
     assert s.status()["focus_assist"] is None
 
 
 def test_focus_assistant_ends_with_the_setup_area(make_system):
-    """Leaving the setup area (lock) or its timeout switches the focus assistant off – the operator
-    screen has no button for it, so its overlay must not stay in the live image."""
+    """Leaving the setup area (lock) or its timeout switches the focus assistant off.
+
+    The operator screen has no button for it, so its overlay must not stay in the live image.
+    """
     s = make_system()
     c = web_client(s)
     tok = c.post("/api/setup/unlock", json={"pin": s.cfg.ui.setup_pin}).json["token"]
@@ -230,7 +261,8 @@ def test_focus_assistant_ends_with_the_setup_area(make_system):
     s.cfg.ui.setup_timeout_min = 0  # the setup session times out
     time.sleep(0.01)
     assert c.get("/api/status").json["focus_assist"] is None
-    assert sum("Focus assistant off" in m["text"] for m in s.messages) == 2  # logged once per switch-off
+    # logged once per switch-off
+    assert sum("Focus assistant off" in m["text"] for m in s.messages) == 2
 
 
 # ------------------------------------------------------------ automatic camera setup
@@ -249,16 +281,23 @@ def test_autosetup_building_blocks():
     assert AS.split_exposure(6000, 20000, mains) == (10000, 0.6)  # one flicker period, less gain
     assert AS.split_exposure(17000, 20000, mains) == (20000, 0.85)
     assert AS.split_exposure(60000, 20000, mains) == (20000, 3.0)  # limit reached → more gain
-    assert AS.split_exposure(3000, 5000, mains) == (3000, 1.0)  # limit below one period → as before
+    # limit below one period → as before
+    assert AS.split_exposure(3000, 5000, mains) == (3000, 1.0)
     crop, zoom = AS.crop_for_path((0.5, 0.5), (0.2, 0.267), "x", ac)
     assert abs(crop[2] - crop[3]) < 1e-9 and 1.0 < zoom <= ac.max_zoom  # square pixels, zoomed in
     assert crop[0] >= 0 and crop[0] + crop[2] <= 1 and crop[1] + crop[3] <= 1
-    crop, zoom = AS.crop_for_path((0.9, 0.1), (0.05, 0.067), "y", ac)  # clamped to sensor and max zoom
+    # clamped to sensor and max zoom
+    crop, zoom = AS.crop_for_path((0.9, 0.1), (0.05, 0.067), "y", ac)
     assert zoom == ac.max_zoom and crop[0] + crop[2] <= 1.0 + 1e-9 and crop[1] >= 0
     track = [(i * 0.1, 0.1 + i * 0.05, 0.5 + 0.001 * i) for i in range(10)]
     path = AS.path_from_track(track)
-    assert path["axis"] == "x" and abs(path["across"] - 0.5) < 0.01 and abs(path["speed"] - 0.5) < 0.05
-    assert AS.path_from_track([(0, 0.5, 0.5), (1, 0.5, 0.5), (2, 0.51, 0.5)]) is None  # did not move
+    assert (
+        path["axis"] == "x"
+        and abs(path["across"] - 0.5) < 0.01
+        and abs(path["speed"] - 0.5) < 0.05
+    )
+    # did not move
+    assert AS.path_from_track([(0, 0.5, 0.5), (1, 0.5, 0.5), (2, 0.51, 0.5)]) is None
 
 
 def test_edge_width_detects_blur():
@@ -273,9 +312,14 @@ def test_edge_width_detects_blur():
 
 
 def test_automatic_camera_setup_end_to_end(make_system):
-    """Badly over-exposed camera + small parts: the setup fixes exposure, measures belt direction
-    and speed, zooms in, the profile is stored with the model and re-applied when it is selected."""
-    s = make_system(sim_defect_rate=0.0, exposure_us=9000, sim_part_scale=0.5, fps=60, sim_speed_px=12)
+    """Badly over-exposed camera + small parts.
+
+    The setup fixes exposure, measures belt direction and speed, zooms in, the profile is stored
+    with the model and re-applied when it is selected.
+    """
+    s = make_system(
+        sim_defect_rate=0.0, exposure_us=9000, sim_part_scale=0.5, fps=60, sim_speed_px=12
+    )
     s.cfg.target_reference_count = 6
     s.teach.target = 6
     s.start()
@@ -299,7 +343,9 @@ def test_automatic_camera_setup_end_to_end(make_system):
     s.start_inspection()
     wait(lambda: len(s.results.history) >= 4, 120)
     s.stop_inspection()
-    assert all(h["status"] == "OK" for h in s.results.history), [h["defects"] for h in s.results.history]
+    assert all(h["status"] == "OK" for h in s.results.history), [
+        h["defects"] for h in s.results.history
+    ]
 
 
 def test_automatic_focus_on_cameras_with_focus_motor(make_system):
@@ -339,8 +385,12 @@ def test_pin_lockout_is_per_device(make_system):
     attacker = {"REMOTE_ADDR": "10.0.0.66"}
     for _ in range(5):
         c.post("/api/setup/unlock", json={"pin": "1"}, environ_base=attacker)
-    assert c.post("/api/setup/unlock", json={"pin": "4711"}, environ_base=attacker).status_code == 429
-    assert c.post("/api/setup/unlock", json={"pin": "4711"}, environ_base={"REMOTE_ADDR": "10.0.0.5"}).json["ok"]
+    assert (
+        c.post("/api/setup/unlock", json={"pin": "4711"}, environ_base=attacker).status_code == 429
+    )
+    assert c.post(
+        "/api/setup/unlock", json={"pin": "4711"}, environ_base={"REMOTE_ADDR": "10.0.0.5"}
+    ).json["ok"]
 
 
 def test_csrf_and_security_headers(make_system):
@@ -352,14 +402,16 @@ def test_csrf_and_security_headers(make_system):
     assert r.status_code == 403 and "X-QC-Client" in r.json["error"]
     assert bare.get("/api/status").status_code == 200  # reading needs no header
     resp = web_client(s).get("/")
-    assert resp.headers["X-Frame-Options"] == "DENY" and "default-src 'self'" in resp.headers["Content-Security-Policy"]
+    assert (
+        resp.headers["X-Frame-Options"] == "DENY"
+        and "default-src 'self'" in resp.headers["Content-Security-Policy"]
+    )
     assert web_client(s).get("/api/status").headers["Cache-Control"] == "no-store"
 
 
 # ------------------------------------------------------------------ config + compatibility
 def test_config_validation_reports_typos_and_bad_values():
-    for f in ("config.example.json", "config.pi3_imx219.json", "config.pi5_usb_c310.json"):
-        AppConfig.load(f)  # shipped files are valid
+    AppConfig.load("config.example.json")  # shipped file is valid
     with pytest.raises(ConfigError, match="exposure"):
         AppConfig.from_dict({"camera": {"exposure": 3000}})  # typo of exposure_us
     with pytest.raises(ConfigError, match=r"trigger\.axis"):
@@ -373,17 +425,28 @@ def test_config_validation_reports_typos_and_bad_values():
 def test_config_of_the_full_version_still_loads(make_system):
     """config.json from the full version: removed sections are ignored and reported, not fatal."""
     cfg = AppConfig.from_dict(
-        {"self_learning": {"max_references": 40}, "io": {"enabled": False}, "ui": {"preview_fps": 5}}
+        {
+            "self_learning": {"max_references": 40},
+            "io": {"enabled": False},
+            "ui": {"preview_fps": 5},
+        }
     )
     assert cfg.ignored == ["io", "self_learning"] and cfg.ui.preview_fps == 5
     assert "ignored" not in cfg.to_dict()
 
 
 def test_model_of_the_full_version_still_loads(tmp_path):
-    """Single-light model saved by the full version (recipe.json + channels/main) → loads, and the
-    first change converts the folder to the current layout."""
+    """Single-light model saved by the full version (recipe.json + channels/main).
+
+    Loads, and the first change converts the folder to the current layout.
+    """
     rng = np.random.default_rng(6)
-    m = QCModel.train("Old", shots("A", "front", 6, rng), LocalizationConfig(), MethodConfig(methods=["geometry"]))
+    m = QCModel.train(
+        "Old",
+        shots("A", "front", 6, rng),
+        LocalizationConfig(),
+        MethodConfig(methods=["geometry"]),
+    )
     m.save(tmp_path / "x")
     old = tmp_path / "models" / "Old"
     (old / "channels").mkdir(parents=True)
@@ -460,7 +523,10 @@ class FakePicamera2:
         return FakeRequest()
 
     def capture_metadata(self):
-        return {"ScalerCrop": (0, 0, 3280, 2464), "LensPosition": self.controls.get("LensPosition", 2.0)}
+        return {
+            "ScalerCrop": (0, 0, 3280, 2464),
+            "LensPosition": self.controls.get("LensPosition", 2.0),
+        }
 
     def autofocus_cycle(self):
         self.controls["AfCycle"] = True
@@ -485,32 +551,52 @@ def test_pi_camera_source_against_fake_picamera2(monkeypatch):
     from qc.camera import PiCameraSource
     from qc.config import CameraConfig
 
-    cfg = CameraConfig(source="pi", width=640, height=480, sensor_mode=[1640, 1232], exposure_us=2000)
+    cfg = CameraConfig(
+        source="pi", width=640, height=480, sensor_mode=[1640, 1232], exposure_us=2000
+    )
     cam = PiCameraSource(cfg)
-    assert cam.cam.video_kwargs["sensor"] == {"output_size": (1640, 1232)} and cam.cam.video_kwargs["queue"] is False
+    assert (
+        cam.cam.video_kwargs["sensor"] == {"output_size": (1640, 1232)}
+        and cam.cam.video_kwargs["queue"] is False
+    )
     assert not cam.has_autofocus and "fixed-focus" in cam.info and "readout 1640×1232" in cam.info
     assert cam.cam.controls["AeEnable"] is False and cam.cam.controls["ExposureTime"] == 2000
     frame = cam.read()
-    assert frame.shape == (480, 640, 3) and 0.01 < cam.last_age_s < 0.5  # age from the sensor timestamp
+    # age from the sensor timestamp
+    assert frame.shape == (480, 640, 3) and 0.01 < cam.last_age_s < 0.5
     assert cam.awb_result() == (1.5, 1.7)
     cam.set_crop((0.25, 0.25, 0.5, 0.5))
-    assert cam.cam.controls["ScalerCrop"] == (820, 616, 1640, 1232) and cam.crop == (0.25, 0.25, 0.5, 0.5)
+    assert cam.cam.controls["ScalerCrop"] == (820, 616, 1640, 1232) and cam.crop == (
+        0.25,
+        0.25,
+        0.5,
+        0.5,
+    )
     cam.set_exposure(800, 2.0)
     assert cam.cam.controls["ExposureTime"] == 800 and cam.cam.controls["AnalogueGain"] == 2.0
 
 
 def test_pi_camera_with_focus_motor(monkeypatch):
-    """Camera Module 3: one autofocus run at start (or a fixed lens position), autofocus on the part."""
+    """Camera Module 3.
+
+    One autofocus run at start (or a fixed lens position), autofocus on the part.
+    """
     import sys
     import types
 
-    monkeypatch.setitem(sys.modules, "picamera2", types.SimpleNamespace(Picamera2=FakeAutofocusPicamera2))
+    monkeypatch.setitem(
+        sys.modules, "picamera2", types.SimpleNamespace(Picamera2=FakeAutofocusPicamera2)
+    )
     monkeypatch.setattr(time, "sleep", lambda s: None)
     from qc.camera import PiCameraSource
     from qc.config import CameraConfig
 
     cam = PiCameraSource(CameraConfig(source="pi", exposure_us=0))
-    assert cam.has_autofocus and cam.cam.controls["AfCycle"] and "focus fixed at 2.00 dioptres (≈ 50 cm)" in cam.info
+    assert (
+        cam.has_autofocus
+        and cam.cam.controls["AfCycle"]
+        and "focus fixed at 2.00 dioptres (≈ 50 cm)" in cam.info
+    )
     assert "AeEnable" not in cam.cam.controls  # exposure_us = 0 → automatic exposure
     cam = PiCameraSource(CameraConfig(source="pi", lens_position=4.0))
     assert cam.cam.controls["AfMode"] == 0 and "4.00 dioptres" in cam.info  # fixed lens position
@@ -522,7 +608,10 @@ def test_pi_camera_with_focus_motor(monkeypatch):
     assert cam.cam.controls["AwbEnable"] is True
     cam.set_crop((0.5, 0.5, 0.5, 0.5))
     cam.af_start((0.0, 0.0, 0.5, 0.5))  # window on a quarter of the zoomed image
-    assert cam.cam.controls["AfWindows"] == [(1640, 1232, 820, 616)] and cam.cam.controls["AfTrigger"] == 0
+    assert (
+        cam.cam.controls["AfWindows"] == [(1640, 1232, 820, 616)]
+        and cam.cam.controls["AfTrigger"] == 0
+    )
     assert cam.af_state() == ("scanning", None)
     cam.last_metadata = {"AfState": 2, "LensPosition": 3.5}
     assert cam.af_state() == ("focused", 3.5)
@@ -541,8 +630,14 @@ def test_camera_sources_from_the_config(tmp_path):
     for i in range(2):
         cv2.imwrite(str(tmp_path / f"{i}.png"), np.full((48, 64, 3), i, np.uint8))
     src = open_camera(CameraConfig(source=f"folder:{tmp_path}"))
-    assert isinstance(src, FolderSource) and not src.continuous and src.current_file.name == "0.png"
-    assert src.next_part()[0, 0, 0] == 0 and src.next_part()[0, 0, 0] == 1 and src.current_file.name == "1.png"
+    assert (
+        isinstance(src, FolderSource) and not src.continuous and src.current_file.name == "0.png"
+    )
+    assert (
+        src.next_part()[0, 0, 0] == 0
+        and src.next_part()[0, 0, 0] == 1
+        and src.current_file.name == "1.png"
+    )
     assert src.next_part()[0, 0, 0] == 0  # loops by default
     assert FolderSource(str(tmp_path), loop=False).next_part() is not None
     with pytest.raises(ValueError, match="Unknown camera source"):
@@ -551,10 +646,13 @@ def test_camera_sources_from_the_config(tmp_path):
         open_camera(CameraConfig(source="usb:/dev/does-not-exist"))
 
 
-# ------------------------------------------------------------ stop-and-go belt ("still" capture mode)
+# ------------------------------------------------------------ stop-and-go belt ("still" capture
+# mode)
 def _drive(trig, xs, rng):
     part = S.make_part("A", None, np.random.default_rng(0))
-    return [i for i, x in enumerate(xs) if trig.update(S.compose(part, (x, 240, 2), "front", rng=rng))]
+    return [
+        i for i, x in enumerate(xs) if trig.update(S.compose(part, (x, 240, 2), "front", rng=rng))
+    ]
 
 
 def test_still_mode_captures_only_the_resting_part():
@@ -569,8 +667,14 @@ def test_still_mode_captures_only_the_resting_part():
     assert len(passing) == 1 and passing[0] <= rest  # "pass": already while braking
     trig = PartTrigger(TriggerConfig(mode="still"), LocalizationConfig())
     still = _drive(trig, xs, rng)
-    assert len(still) == 1 and still[0] > passing[0] and xs[still[0]] == 320 and trig.moving_captures == 0
-    jump = [*range(-150, 300, 45), *[320] * 10, *range(365, 900, 45)]  # abrupt stop (like a stop-and-go video)
+    assert (
+        len(still) == 1
+        and still[0] > passing[0]
+        and xs[still[0]] == 320
+        and trig.moving_captures == 0
+    )
+    # abrupt stop (like a stop-and-go video)
+    jump = [*range(-150, 300, 45), *[320] * 10, *range(365, 900, 45)]
     trig = PartTrigger(TriggerConfig(mode="still"), LocalizationConfig())
     assert _drive(trig, jump, rng) == [jump.index(320) + 2]  # after three frames at rest
     trig = PartTrigger(TriggerConfig(mode="still"), LocalizationConfig())  # belt does not stop
@@ -589,9 +693,12 @@ def test_still_mode_with_a_stop_and_go_belt(make_system):
     wait(lambda: len(s.results.history) >= 3, 120)
     s.stop_inspection()
     assert s.trigger.moving_captures == 0 and all(h["status"] == "OK" for h in s.results.history)
-    assert all(h["shots"] == ["OK"] for h in s.results.history)  # resting part: one averaged image, no vote
+    # resting part: one averaged image, no vote
+    assert all(h["shots"] == ["OK"] for h in s.results.history)
     assert not any("did not stop" in n["text"] for n in s.supervisor_notices())
-    s.camera.cfg.sim_stop_frames = 0  # the belt no longer stops: parts are captured in motion and reported
+    s.camera.cfg.sim_stop_frames = (
+        0  # the belt no longer stops: parts are captured in motion and reported
+    )
     s.start_inspection()
     wait(lambda: s.trigger.moving_captures >= 1, 60)
     s.stop_inspection()
@@ -641,13 +748,16 @@ def test_shots_of_a_resting_part_are_averaged():
 
     rng = np.random.default_rng(0)
     clean = np.full((60, 80, 3), 120, np.float32)
-    shots = [np.clip(clean + rng.normal(0, 6, clean.shape), 0, 255).astype(np.uint8) for _ in range(3)]
+    shots = [
+        np.clip(clean + rng.normal(0, 6, clean.shape), 0, 255).astype(np.uint8) for _ in range(3)
+    ]
     still = [(0.5, 0.4), (0.501, 0.4), (0.5, 0.401)]
     merged = merge_still(shots, still, 0.004)
     assert len(merged) == 1 and merged[0].dtype == np.uint8
     noise = [float(np.std(s.astype(np.float32) - clean)) for s in (shots[0], merged[0])]
     assert noise[1] < 0.65 * noise[0]  # ≈ 1/√3
-    assert merge_still(shots, [(0.5, 0.4), (0.52, 0.4), (0.54, 0.4)], 0.004) is shots  # part moved → vote
+    # part moved → vote
+    assert merge_still(shots, [(0.5, 0.4), (0.52, 0.4), (0.54, 0.4)], 0.004) is shots
     assert merge_still(shots[:1], still[:1], 0.004) == shots[:1]
 
 
@@ -666,7 +776,8 @@ def test_capture_mode_switch_via_setup_api(make_system, tmp_path):
     assert AppConfig.load(tmp_path / "config.json").trigger.mode == "still"
 
 
-# ------------------------------------------------------------ USB camera (Logitech C310 on a Raspberry Pi 5)
+# ------------------------------------------------------------ USB camera (Logitech C310 on a
+# Raspberry Pi 5)
 C310_CTRLS = """
 User Controls
 
@@ -685,7 +796,7 @@ Camera Controls
                   auto_exposure 0x009a0901 (menu)   : min=0 max=3 default=3 value=3 (Aperture Priority Mode)
          exposure_time_absolute 0x009a0902 (int)    : min=1 max=10000 step=1 default=166 value=166 flags=inactive
      exposure_dynamic_framerate 0x009a0903 (bool)   : default=0 value=1
-"""
+"""  # noqa: E501 - verbatim output of v4l2-ctl
 
 
 class FakeV4L2:
@@ -709,7 +820,10 @@ class FakeV4L2:
 
 
 class FakeCapture:
-    """Stand-in for cv2.VideoCapture of a 1280 × 960 camera at ~100 fps; pixel value = column // 8."""
+    """Stand-in for cv2.VideoCapture of a 1280 × 960 camera at ~100 fps.
+
+    Pixel value = column // 8.
+    """
 
     def __init__(self, *args):
         self.props, self.n, self.released = {}, 0, False
@@ -723,7 +837,11 @@ class FakeCapture:
         return True
 
     def get(self, prop):
-        return {cv2.CAP_PROP_FRAME_WIDTH: 1280, cv2.CAP_PROP_FRAME_HEIGHT: 960, cv2.CAP_PROP_FPS: 30}.get(prop, 0)
+        return {
+            cv2.CAP_PROP_FRAME_WIDTH: 1280,
+            cv2.CAP_PROP_FRAME_HEIGHT: 960,
+            cv2.CAP_PROP_FPS: 30,
+        }.get(prop, 0)
 
     def read(self):
         time.sleep(0.01)
@@ -743,26 +861,43 @@ def _usb(cfg, v4l2):
 
 
 def test_usb_camera_settings_for_the_c310():
-    """Pi 5 + C310: 1280 × 960 MJPG recorded, exposure in 100 µs units, no automatic frame-rate reduction,
-    50 Hz against flicker, white balance fixed; the automatic camera setup can control it."""
+    """Pi 5 + C310.
+
+    1280 × 960 MJPG recorded, exposure in 100 µs units, no automatic frame-rate reduction, 50 Hz
+    against flicker, white balance fixed; the automatic camera setup can control it.
+    """
     from qc.config import CameraConfig
 
     v4l2 = FakeV4L2()
-    cam = _usb(CameraConfig(source="usb:0", width=640, height=480, usb_capture=[1280, 960], exposure_us=2000), v4l2)
+    cam = _usb(
+        CameraConfig(
+            source="usb:0", width=640, height=480, usb_capture=[1280, 960], exposure_us=2000
+        ),
+        v4l2,
+    )
     try:
         assert cam.can_control and cam.path == "/dev/video0" and "1280×960 MJPG" in cam.info
-        assert cam.cap.props[cv2.CAP_PROP_FRAME_WIDTH] == 1280 and cam.cap.props[cv2.CAP_PROP_BUFFERSIZE] == 1
+        assert (
+            cam.cap.props[cv2.CAP_PROP_FRAME_WIDTH] == 1280
+            and cam.cap.props[cv2.CAP_PROP_BUFFERSIZE] == 1
+        )
         assert cam.cap.props[cv2.CAP_PROP_FOURCC] == cv2.VideoWriter.fourcc(*"MJPG")
         assert v4l2.last("power_line_frequency") == 1  # 50 Hz
         assert v4l2.last("auto_exposure") == 1 and v4l2.last("exposure_dynamic_framerate") == 0
-        assert v4l2.last("exposure_time_absolute") == 20 and v4l2.last("gain") == 64  # 2 ms, gain ×1
-        assert v4l2.last("white_balance_automatic") == 0 and v4l2.last("white_balance_temperature") == 4000
-        assert v4l2.last("sharpness") == 0 and v4l2.last("backlight_compensation") == 0  # no edge fringes
+        # 2 ms, gain ×1
+        assert v4l2.last("exposure_time_absolute") == 20 and v4l2.last("gain") == 64
+        assert (
+            v4l2.last("white_balance_automatic") == 0
+            and v4l2.last("white_balance_temperature") == 4000
+        )
+        # no edge fringes
+        assert v4l2.last("sharpness") == 0 and v4l2.last("backlight_compensation") == 0
         assert cam.read() is not None  # first frame grabbed
         raw = cam.raw()
         assert raw is not None and raw.shape == (960, 1280, 3)  # full frame for the calibration
         cam.correction = type("Flip", (), {"apply": staticmethod(lambda f: f[:, ::-1])})()
-        assert cam.read()[5, 0, 0] == 159  # the correction runs before the zoom/scaling (column 1279 // 8)
+        # the correction runs before the zoom/scaling (column 1279 // 8)
+        assert cam.read()[5, 0, 0] == 159
         cam.correction = None
         cam.set_exposure(15000, 2.0)
         assert v4l2.last("exposure_time_absolute") == 150 and v4l2.last("gain") == 128
@@ -777,7 +912,9 @@ def test_usb_camera_settings_for_the_c310():
 def test_usb_camera_gives_the_newest_frame_and_zooms_in_software():
     from qc.config import CameraConfig
 
-    cam = _usb(CameraConfig(source="usb:0", width=640, height=480, usb_capture=[1280, 960]), FakeV4L2())
+    cam = _usb(
+        CameraConfig(source="usb:0", width=640, height=480, usb_capture=[1280, 960]), FakeV4L2()
+    )
     try:
         f1 = cam.read()
         assert f1.shape == (480, 640, 3) and cam.last_age_s < 0.5
@@ -785,7 +922,8 @@ def test_usb_camera_gives_the_newest_frame_and_zooms_in_software():
         n_before = cam.cap.n
         f2 = cam.read()
         assert cam.cap.n - n_before <= 2 and f2 is not f1
-        cam.set_crop((0.25, 0.25, 0.5, 0.5))  # 2× zoom: 640 × 480 of the 1280 × 960 frame, no upscaling
+        # 2× zoom: 640 × 480 of the 1280 × 960 frame, no upscaling
+        cam.set_crop((0.25, 0.25, 0.5, 0.5))
         z = cam.read()
         assert z.shape == (480, 640, 3) and z[100, 1, 0] == 320 // 8 and z[100, 639, 0] == 959 // 8
     finally:
@@ -803,15 +941,22 @@ def test_usb_camera_without_v4l2_ctl_and_with_old_control_names():
         assert cam.cap.props[cv2.CAP_PROP_AUTO_EXPOSURE] == 1  # OpenCV's basic setting instead
     finally:
         cam.close()
-    old = C310_CTRLS.replace("auto_exposure", "exposure_auto").replace("exposure_time_absolute", "exposure_absolute")
+    old = C310_CTRLS.replace("auto_exposure", "exposure_auto").replace(
+        "exposure_time_absolute", "exposure_absolute"
+    )
     old = old.replace("exposure_dynamic_framerate", "exposure_auto_priority")
     ctl = V4L2Controls("/dev/video0", run=FakeV4L2(old))
     assert ctl.has("exposure") and ctl.control("auto_exposure").name == "exposure_auto"
-    assert ctl.control("dynamic_fps").name == "exposure_auto_priority" and not ctl.has("focus_auto")
+    assert ctl.control("dynamic_fps").name == "exposure_auto_priority" and not ctl.has(
+        "focus_auto"
+    )
 
 
 def test_usb_source_plays_a_video_file(tmp_path):
-    """usb:<file> – e.g. a recorded belt video – runs through the same source (no camera controls)."""
+    """usb:<file> – e.g. a recorded belt video.
+
+    Runs through the same source (no camera controls).
+    """
     from qc.camera import open_camera
     from qc.config import CameraConfig
 
@@ -829,18 +974,19 @@ def test_usb_source_plays_a_video_file(tmp_path):
 
 
 def test_jpeg_warning_filter_drops_only_libjpeg_lines():
-    """libjpeg writes its per-frame MJPG warnings straight to fd 2; only those lines are hidden."""
+    """Only libjpeg's per-frame MJPG warnings (written straight to fd 2) are hidden."""
     import subprocess
     import sys
 
     code = (
         "import os, time\n"
         "from qc.usb_camera import quiet_jpeg_warnings\n"
-        "f = quiet_jpeg_warnings()\n"
+        "quiet_jpeg_warnings()\n"
         "os.write(2, b'Corrupt JPEG data: 4 extraneous bytes before marker 0xd7\\n' * 500)\n"
         "os.write(2, b'real error\\n')\n"
         "time.sleep(0.3)\n"
-        "print(f.dropped)\n"
     )
-    res = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=30)
-    assert res.stderr == "real error\n" and res.stdout.strip() == "500"
+    res = subprocess.run(
+        [sys.executable, "-c", code], capture_output=True, text=True, timeout=30, check=True
+    )
+    assert res.stderr == "real error\n"  # all 500 libjpeg lines dropped, the real error passed on

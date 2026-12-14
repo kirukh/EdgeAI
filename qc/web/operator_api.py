@@ -66,8 +66,11 @@ def snapshot() -> ResponseReturnValue:
 
 
 def _end_focus_without_setup() -> None:
-    """The focus assistant belongs to the setup area: it ends when no device has it open any more
-    (locked or timed out) – the operator screen cannot switch it off."""
+    """The focus assistant belongs to the setup area.
+
+    It ends when no device has it open any more (locked or timed out) – the operator screen cannot
+    switch it off.
+    """
     if system().cam.focus is not None and not auth().any_unlocked():
         system().set_focus_assist(False)
 
@@ -252,10 +255,16 @@ def _db() -> Any:
 
 @bp.get("/api/parts")
 def parts() -> ResponseReturnValue:
-    """Parts from the database, filtered: ?model=&status=all|OK|NOK|UNSURE|NO_PART&batch=all|current|<id>."""
+    """Parts from the database, filtered.
+
+    ?model=&status=all|OK|NOK|UNSURE|NO_PART&batch=all|current|<id>.
+    """
     a = request.args
     try:
-        limit, offset = min(1000, max(1, int(a.get("limit", 200)))), max(0, int(a.get("offset", 0)))
+        limit, offset = (
+            min(1000, max(1, int(a.get("limit", 200)))),
+            max(0, int(a.get("offset", 0))),
+        )
     except ValueError:
         raise ValueError("limit/offset must be numbers.") from None
     status = a.get("status", "all")
@@ -268,7 +277,9 @@ def parts() -> ResponseReturnValue:
 def parts_filters() -> ResponseReturnValue:
     """Choices for the overview: every part type inspected so far, and the batches."""
     db = _db()
-    return jsonify({"models": db.models(), "batches": db.batches(), "current_batch": db.current_batch()})
+    return jsonify(
+        {"models": db.models(), "batches": db.batches(), "current_batch": db.current_batch()}
+    )
 
 
 @bp.get("/api/parts/stats")
@@ -309,7 +320,9 @@ def part_image(part_id: int, kind: str) -> ResponseReturnValue:
 def archives() -> ResponseReturnValue:
     """Archives and the results not archived yet."""
     st = system().cfg.storage
-    return jsonify({"archives": qa.list_archives(st.archive_dir), "pending": qa.summarize(st.results_dir)})
+    return jsonify(
+        {"archives": qa.list_archives(st.archive_dir), "pending": qa.summarize(st.results_dir)}
+    )
 
 
 @bp.post("/api/archives")

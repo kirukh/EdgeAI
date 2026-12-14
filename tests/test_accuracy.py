@@ -1,4 +1,7 @@
-"""Measuring accuracy under real-world conditions: uneven light, burrs in holes, overexposed reflections."""
+"""Measuring accuracy under real-world conditions.
+
+Uneven light, burrs in holes, overexposed reflections.
+"""
 
 from __future__ import annotations
 
@@ -13,11 +16,15 @@ from qc.methods.geometry import find_holes
 from qc.model import QCModel
 
 H, W = 480, 640
-LIGHT = (0.85 + 0.3 * np.mgrid[0:H, 0:W][1].astype(np.float32) / W)[..., None]  # 30 % more light on the right
+# 30 % more light on the right
+LIGHT = (0.85 + 0.3 * np.mgrid[0:H, 0:W][1].astype(np.float32) / W)[..., None]
 
 
 def scatter(local: bool) -> tuple[float, float]:
-    """Same part at 16 places/angles under the brightness gradient → (hole position, diameter) scatter in px."""
+    """Same part at 16 places/angles under the brightness gradient.
+
+    (hole position, diameter) scatter in px.
+    """
     rng = np.random.default_rng(1)
     part = S.make_part("E", None, rng)
     layers = S.render_layers(part, "front", 1.0)
@@ -25,12 +32,24 @@ def scatter(local: bool) -> tuple[float, float]:
 
     def shot(pose, seed):
         noise = np.random.default_rng(seed).normal(0, 2.5, (H, W, 3)).astype(np.float32)
-        img = S.compose(part, pose, "front", rng=np.random.default_rng(seed), layers=layers, background=bg, noise=noise)
+        img = S.compose(
+            part,
+            pose,
+            "front",
+            rng=np.random.default_rng(seed),
+            layers=layers,
+            background=bg,
+            noise=noise,
+        )
         return np.clip(img * LIGHT, 0, 255).astype(np.uint8)
 
-    poses = [(320 + dx, 240 + dy, a) for dx in (-80, 80) for dy in (-50, 50) for a in (0, 30, 150, 200)]
+    poses = [
+        (320 + dx, 240 + dy, a) for dx in (-80, 80) for dy in (-50, 50) for a in (0, 30, 150, 200)
+    ]
     loc = LocalizationConfig(shading_correction=local)
-    m = QCModel.train("p", [shot(p, i) for i, p in enumerate(poses[:8])], loc, MethodConfig(methods=["geometry"]))
+    m = QCModel.train(
+        "p", [shot(p, i) for i, p in enumerate(poses[:8])], loc, MethodConfig(methods=["geometry"])
+    )
     pos, dia = [], []
     for i, p in enumerate(poses):
         hs = sorted(find_holes(m.align(shot(p, 100 + i)), 40)[0], key=lambda h: h.cx)
@@ -43,7 +62,8 @@ def test_uneven_light_no_longer_moves_the_edges():
     pos_global, dia_global = scatter(local=False)
     pos_local, dia_local = scatter(local=True)
     assert pos_global > 0.1 and pos_local < 0.03, (pos_global, pos_local)
-    assert dia_local < 0.03, dia_local  # local hole levels: also without the local part normalisation
+    # local hole levels: also without the local part normalisation
+    assert dia_local < 0.03, dia_local
     assert dia_global < 0.03, dia_global
 
 
@@ -56,7 +76,9 @@ def test_burr_in_a_hole_is_found_at_its_hole():
     m = QCModel.train("p", [frame() for _ in range(15)], LocalizationConfig(), MethodConfig())
     results = [m.inspect(frame("hole_burr"), False) for _ in range(10)]
     assert sum(r.status == "NOK" for r in results) >= 9
-    assert all(d.detail.startswith("cut-out") for r in results for d in r.defects if d.method == "edge")
+    assert all(
+        d.detail.startswith("cut-out") for r in results for d in r.defects if d.method == "edge"
+    )
 
 
 def test_overexposed_reflections_are_reported_by_the_drift_monitor():
@@ -80,10 +102,18 @@ def test_overexposed_reflections_are_reported_by_the_drift_monitor():
 
 
 def test_models_taught_before_keep_their_measuring(tmp_path):
-    """Global brightness levels and the old edge-band geometry for models saved before these changes."""
+    """Global brightness levels and the old edge-band geometry.
+
+    Models saved before these changes keep working this way.
+    """
     rng = np.random.default_rng(4)
-    frames = [S.compose(S.make_part("E", None, rng), S.random_pose(rng), "front", rng=rng) for _ in range(6)]
-    m = QCModel.train("Old", frames, LocalizationConfig(), MethodConfig(methods=["geometry", "edge"]))
+    frames = [
+        S.compose(S.make_part("E", None, rng), S.random_pose(rng), "front", rng=rng)
+        for _ in range(6)
+    ]
+    m = QCModel.train(
+        "Old", frames, LocalizationConfig(), MethodConfig(methods=["geometry", "edge"])
+    )
     m.save(tmp_path)
     meta_path = tmp_path / "Old" / "meta.json"
     meta = json.loads(meta_path.read_text())
@@ -94,19 +124,31 @@ def test_models_taught_before_keep_their_measuring(tmp_path):
     assert old.loc_cfg.shading_correction is False
     assert old.methods["edge"].surface == (9.0, 12.0, 14.0)
     fresh = QCModel.train("New", frames, LocalizationConfig(), MethodConfig(methods=["edge"]))
-    assert fresh.loc_cfg.shading_correction is True and fresh.methods["edge"].surface == (14.0, 18.0, 20.0)
+    assert fresh.loc_cfg.shading_correction is True and fresh.methods["edge"].surface == (
+        14.0,
+        18.0,
+        20.0,
+    )
 
 
 @pytest.mark.parametrize("width", [8.0, 11.0, 14.0])
 def test_wide_chamfers_are_found(width):
-    """The surface the edge band is compared with lies 14–18 px inside – beyond even a wide chamfer."""
+    """The surface the edge band is compared with lies 14–18 px inside.
+
+    Beyond even a wide chamfer.
+    """
     rng = np.random.default_rng(11)
 
     def frame(chamfer=None):
         p = S.make_part("E", None, rng)
         if chamfer:
             mid = (p.outline[1] + p.outline[2]) / 2
-            p.chamfer_defect = {"x": float(mid[0]), "y": float(mid[1]), "radius": 55.0, "width": chamfer}
+            p.chamfer_defect = {
+                "x": float(mid[0]),
+                "y": float(mid[1]),
+                "radius": 55.0,
+                "width": chamfer,
+            }
         return S.compose(p, S.random_pose(rng), "front", rng=rng)
 
     m = QCModel.train("p", [frame() for _ in range(15)], LocalizationConfig(), MethodConfig())
