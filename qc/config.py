@@ -65,9 +65,8 @@ class CameraConfig:
     sim_defocus: float = 0.0  # simulated lens blur (Gaussian sigma in px)
     sim_part_scale: float = 1.0  # < 1 = camera mounted higher (parts appear smaller)
     sim_autofocus: bool = False  # simulate a camera with focus motor (Camera Module 3)
-    sim_stop_frames: int = (
-        0  # stop-and-go belt: each part rests this many frames in the image centre
-    )
+    # stop-and-go belt: each part rests this many frames in the image centre
+    sim_stop_frames: int = 0
 
 
 @dataclass
@@ -151,13 +150,11 @@ class MethodConfig:
     # --- Edges: contour, radius, roughness, chamfer (values for 640 px working width) ---
     edge_tol_px: float = 1.2  # minimum tolerance of the edge position (contour, corner radius)
     edge_rough_px: float = 0.5  # minimum tolerance of the edge roughness (RMS of the edge jitter)
-    edge_band_tol: float = (
-        0.08  # minimum tolerance of the edge band (chamfer), share of the part contrast
-    )
+    # minimum tolerance of the edge band (chamfer), share of the part contrast
+    edge_band_tol: float = 0.08
     edge_min_run_px: float = 8.0  # a deviation counts only over at least this length of the edge
-    edge_band_run_px: float = (
-        24.0  # … for the chamfer: deburring changes over longer stretches than a nick
-    )
+    # the same for the chamfer: deburring changes over longer stretches than a nick
+    edge_band_run_px: float = 24.0
 
     # --- Reference screening (teach-in) ---
     # Every reference is compared with the OTHER references (leave-one-out). A reference that
@@ -198,9 +195,8 @@ class StorageConfig:
     models_dir: str = "data/models"
     results_dir: str = "data/results"
     archive_dir: str = "data/archive"  # ZIP archives of finished batches
-    database: str = (
-        "data/qc.sqlite"  # SQLite database of every inspected part (parts overview), "" = none
-    )
+    # SQLite database of every inspected part (parts overview), "" = none
+    database: str = "data/qc.sqlite"
     save_ok_images: bool = False
     save_nok_images: bool = True
     history_size: int = 50
@@ -214,9 +210,8 @@ class InspectionConfig:
     # false alarms (dust, a reflection, sensor noise) disappear. Fixed, minimum 3 (5 is possible).
     # To save time, the 2nd/3rd image is only evaluated when the 1st is not CLEARLY good.
     shots_per_part: int = 3
-    confirm_margin: float = (
-        0.5  # 1st image clearly good = every method score below this (half its threshold)
-    )
+    # 1st image clearly good = every method score below this (half its threshold)
+    confirm_margin: float = 0.5
     tie_is_nok: bool = True  # with an even number of shots: tie → NOK (safe side)
     # Trigger mode "still": the shots of the resting part are averaged into one low-noise image
     # (teach-in and inspection) instead of being voted on.
@@ -253,9 +248,8 @@ class DriftConfig:
     background_tol: float = 20.0  # grey levels (ambient light, dirty belt/backlight)
     area_tol: float = 0.03  # ±3 % part area (camera distance/zoom changed)
     sharpness_tol: float = 0.25  # −25 % edge steepness (focus, motion blur)
-    clipped_tol: float = (
-        1.0  # % of the part overexposed more than in the learning phase (reflections)
-    )
+    # % of the part overexposed more than in the learning phase (reflections)
+    clipped_tol: float = 1.0
 
 
 @dataclass
@@ -272,22 +266,19 @@ class AutoSetupConfig:
     min_exposure_us: int = 100
     max_exposure_us: int = 8000  # upper limit before the belt speed is known
     max_gain: float = 4.0  # more gain = more noise; above that "more light needed"
-    min_gain: float = (
-        1.0  # lowest gain factor (Pi cameras: 1.0; USB: factor of the default gain, may be < 1)
-    )
+    # lowest gain factor (Pi cameras: 1.0; USB: factor of the default gain, may be < 1)
+    min_gain: float = 1.0
     # Mains frequency of the lighting (0 = off). Lamps on mains flicker at twice this frequency;
     # the exposure is then a whole multiple of that period (50 Hz → 10 ms, 20 ms), so every image
     # gets the same light. Needs max_exposure_us ≥ one period.
     flicker_free_hz: int = 0
     max_blur_px: float = 0.5  # motion blur limit in output pixels (after zoom)
     max_zoom: float = 2.5  # IMX219 1640×1232 readout → ≥ 656 sensor px for 640 output px
-    margin_along: float = (
-        2.0  # crop length along the belt = 2.0 × part size (room for the trigger)
-    )
+    # crop length along the belt = 2.0 × part size (room for the trigger)
+    margin_along: float = 2.0
     margin_across: float = 1.6  # crop width across the belt = 1.6 × part size (position scatter)
-    edge_width_max_px: float = (
-        3.0  # 10–90 % edge rise above this = image not sharp (at 640 px working width)
-    )
+    # 10–90 % edge rise above this = image not sharp (at 640 px working width)
+    edge_width_max_px: float = 3.0
 
 
 @dataclass
@@ -421,6 +412,7 @@ class AppConfig:
             raise ConfigError("Configuration error(s):\n  - " + "\n  - ".join(errors))
 
     def _check_camera(self, errors: list[str]) -> None:
+        """Append the errors of the camera and localization sections to ``errors``."""
         cam, loc = self.camera, self.localization
         if not (cam.source in ("sim", "pi") or cam.source.startswith(("usb:", "folder:"))):
             errors.append(

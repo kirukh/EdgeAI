@@ -7,33 +7,37 @@ comparison and unsupervised machine learning; for NOK parts the defect is named 
 
 ![Operator screen](docs/screenshot_operator.png)
 
-**Version 2 – core version.** Compared with version 1 (the full version) the project was reduced to what the
-task needs and restructured. Removed: dual light (back + front light), self-learning during operation,
-reference part self-test, GPIO outputs and the checkerboard calibration (replaced by one scale value,
-`camera.mm_per_px`). The inspection itself is unchanged – checked with a golden-master comparison of 250 parts
-(identical OK/NOK decisions, defect types and reference screening). A `config.json` or a single-light model of the
-full version still loads; removed config sections are ignored with a notice.
+| Document | For |
+|---|---|
+| **README** (this file) | What the system does and how it works |
+| [**Installation guide**](docs/INSTALL.md) | Step by step from a new Raspberry Pi (or a laptop) to the first inspected part – no previous knowledge needed |
+| [**Developer guide**](docs/DEVELOPER_GUIDE.md) | How the code is organised, how the project developed, how to change it safely |
+| [**CHANGELOG**](CHANGELOG.md) | Every version with its changes and measurements |
 
-**Version 2.1 – continuous improvement.** The operator adapts the model to the real conditions in operation: a NOK
-part that is still within the company's tolerance is accepted with one button, and the model learns this deviation –
-locally, under a release check, with versions and undo. See [Continuous improvement](#continuous-improvement).
+**Status:** version 2.10.2 – the project is paused (December 2026). Developed and tested with a built-in simulator,
+synthetic parts and two Raspberry Pi set-ups (Pi 3 + Camera Module v2, Pi 5 + Logitech C310). The accuracy on real
+parts at a real conveyor has not been measured yet – see the developer guide, *Open tasks*.
 
 ## Two levels of operation
 
 | | Who | What |
 |---|---|---|
 | **Operator screen** (default, no PIN) | Supervisor at the conveyor | Select part · Start/Stop · big OK/NOK with the defect in plain words · *Teach in new part* (assistant) · *Finish batch* (ZIP + reset) · “Result wrong?” → *Within our tolerance – accept as OK* / *Part is actually DEFECTIVE* |
-| **Setup area** (🔒 Setup, PIN) | Setup technician | Live scores of every method and history · sensitivity per method · training report · model versions: *Update now*, accepted parts (view/discard), *Undo last update* · delete models · focus assistant · drift values · archives · log messages · simulator |
+| **Setup area** (🔒 Setup, PIN) | Setup technician | Live scores of every method and history · sensitivity per method · training report · model versions: *Update now*, accepted parts (view/discard), *Undo last update* · delete models · Tuning Lab (settings per part type) · camera calibration · focus assistant · drift values · archives · log messages · simulator |
 
 The PIN is set in `config.json → "ui": {"setup_pin": "…"}` – **change the default `1234`** (the installer asks for
 one). See [Security](#security).
 
+![Setup area](docs/screenshot_setup.png)
+
 ## Quick start (no hardware)
 
+Python 3.11 or newer:
 ```bash
-python3 -m venv .venv && source .venv/bin/activate
+git clone https://github.com/kirukh/EdgeAI.git && cd EdgeAI
+python3 -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\Activate.ps1
 pip install -e ".[dev]"
-qc web                     # → http://localhost:8000  (same as: python main.py web)
+qc web --camera sim        # → http://localhost:8000  (same as: python main.py web --camera sim)
 ```
 
 The simulator generates a conveyor with synthetic plates. On the operator screen:
@@ -48,22 +52,23 @@ The simulator generates a conveyor with synthetic plates. On the operator screen
 
 ```
 Camera image
+  → Frame correction: flat field, lens undistortion (if calibrated)       (calibration.py)
   → Trigger: part completely visible and in the image centre?          (trigger.py)
   → Localisation: Otsu threshold, largest object completely in the image (rails and belt edges that run out
     of the image are ignored), minAreaRect                              (alignment.py)
   → Alignment: centroid onto a fixed canvas, 360° rotation search against
     the reference (decided by the hole pattern), ECC fine alignment (sub-pixel)
   → Photometric normalisation: background = 0, part = 1
-  → Inspection methods                                                   (methods.py)
+  → Inspection methods                                                   (qc/methods/)
        geometry  holes + outline vs. learned nominal geometry (sub-pixel)
        edge      edges along the nominal contour: contour/corner radius, roughness, chamfer
        diff      z-score difference map vs. mean/spread image of the good parts
        pca       ML: PCA subspace of the good parts, reconstruction error = anomaly
   → Decision: fusion of the methods, × sensitivity per method           (model.py)
   → 3 images per part → majority vote (2nd/3rd only if the 1st is not clearly good);
-    stop-and-go belt: the 3 images of the resting part are averaged into one  (inspection.py)
+    resting part (still/manual): 8 frames are averaged into one image   (inspection.py)
   → OK / NOK + defect type + marking in the image                       (visualize.py)
-  → history, CSV log, NOK images, drift monitor                         (results.py, drift.py)
+  → history, CSV log, database, NOK images, drift monitor   (results.py, database.py, drift.py)
 ```
 
 | Defect | Detected by | Reported as |
@@ -104,7 +109,8 @@ immediately and is stored with the model.
 **Capture mode** (setup area → *Setup* → *Camera & focus*, `"trigger": {"mode": …}`): `pass` takes the picture as
 the part crosses the image centre (continuous belt); `still` waits until the part rests between the two lines for
 3 frames (stop-and-go belt) – the image is never taken while the part moves or brakes. A part that does not stop is
-still photographed as it leaves the lines, and the operator screen shows a notice.
+still photographed as it leaves the lines, and the operator screen shows a notice. `manual` takes a picture only when
+*Capture* (or the space bar) is pressed – no belt, parts laid under the camera by hand.
 
 **Multi-shot majority vote** (always on): 3 images while the part passes; random false alarms (dust, a reflection)
 are outvoted. If the 1st image is clearly good (every method below 50 % of its threshold) it is final, so a clearly
@@ -189,6 +195,40 @@ An accepted surface mark is tolerated at its place in the same way; marks elsewh
 Settings: `config.json → "learning"` (`enabled`, `update_after` – 0 = only with *Update now*, `max_waiting`,
 `max_known_bad`). Tests: `tests/test_learning.py`.
 
+## Tuning Lab: settings per part type
+
+Setup area → tab **Tuning Lab**. Every part type is its own *recipe*: the localisation and inspection settings are
+stored with the model, so a fine thin plate and a thick bracket can be tuned independently.
+
+![Tuning Lab](docs/screenshot_tuning.png)
+
+| Group | Settings | Takes effect |
+|---|---|---|
+| Camera | target frame rate (1–60 fps), measured rate | live; *Save* writes `camera.fps` and restarts the camera |
+| Image / localization | detection blur, rotation search, ECC datum (working resolution is shown, but locked) | at once |
+| Representations | image representation of `diff` and `pca`, decision rule (fusion / OR) | **retrains** the model from its stored good parts as a new version (undo possible) |
+| Diff, geometry, edge, PCA | thresholds, minimum areas, tolerances, stand-alone levels | at once |
+| Experiment log | note, TP/TN/FP/FN, run time and the current recipe of a test run | stored in `data/experiments/` (newest 100 per part type) |
+
+*Apply … live* changes the active model only; *Save* also writes the recipe to `config.json` (`tuning_profiles`), and
+*Reload config.json live* applies a recipe edited by hand. Every value is checked before anything changes – one
+invalid value changes nothing. A new working resolution needs a new teach-in: detail lost when the references were
+scaled down cannot be recovered. Code: `qc/tuning.py`.
+
+## Camera calibration
+
+Setup area → *Setup* → *Camera calibration*, once per camera set-up (steps in the
+[installation guide](docs/INSTALL.md#93-calibrate-the-camera-recommended-once-per-camera-set-up)):
+
+| Correction | From | Effect |
+|---|---|---|
+| Lens distortion | ~15 pictures of a printed checkerboard | a cheap lens bends straight lines; simulated, the hole position scattered by 0.8 px over the picture, corrected 0.01 px |
+| Flat field | one picture of a white sheet | darker image corners brightened – edges get the same contrast everywhere |
+| Scale | the checkerboard flat on the belt | dimensions and tolerances in mm (`camera.mm_per_px` is set from it) |
+
+Stored in `data/calibration`; it belongs to the camera, not to a part type. Part types taught with another
+calibration show a warning and should be taught in again. Code: `qc/calibration.py`.
+
 ## Evaluation: which combination works?
 
 ```bash
@@ -243,9 +283,10 @@ Stays manual: the lens of a camera **without** focus motor (Camera Module v2, HQ
 assistant** (setup area → *Setup* → *Camera & focus*); camera mount and lighting. Settings: `config.json →
 "autosetup"`.
 
-**Dimensions in mm:** OK/NOK needs no calibration (tolerances are learned from the good parts). For defect texts in
-mm, set `"camera": {"mm_per_px": …}` = length of a part in mm / its length in px in the working image at the full
-field of view; the zoom of a part type is taken into account automatically. Absolute tolerances from the drawing:
+**Dimensions in mm:** OK/NOK needs no calibration (tolerances are learned from the good parts). For values in mm,
+measure the scale with the [camera calibration](#camera-calibration) – or set `"camera": {"mm_per_px": …}` by hand
+(length of a part in mm / its length in px in the capture image at the full field of view); the zoom of a part type
+is taken into account automatically. Absolute tolerances from the drawing:
 `"method": {"pos_tol_mm": 0.3, "dia_tol_mm": 0.15}`.
 
 ## Parts overview, database and defects marked by hand
@@ -289,53 +330,49 @@ marking is only used for naming. Marked defects are listed (and removed) in the 
 
 ## Running on the Raspberry Pi
 
-**Installation (once)** – Raspberry Pi OS (Bookworm or newer), project cloned or unzipped e.g. to `~/EdgeAI`. Step-by-step
-guide: [`docs/INSTALL.md`](docs/INSTALL.md).
+**Installation:** follow the [installation guide](docs/INSTALL.md) – from a new SD card to the first inspected part.
+In short, on Raspberry Pi OS (Bookworm or Trixie):
 
 ```bash
-cd ~/pi_qc
-bash deploy/install.sh                  # with autostart
-bash deploy/install.sh --no-autostart   # start by hand
-bash deploy/install.sh --usb            # USB camera instead of the Pi camera (e.g. Pi 5 + Logitech C310)
-bash deploy/install.sh --no-camera      # laptop: simulator / image folders only
+git clone https://github.com/kirukh/EdgeAI.git ~/EdgeAI && cd ~/EdgeAI
+bash deploy/install.sh --usb            # USB camera; without --usb: Camera Module
+                                        # --no-autostart: start by hand · --no-camera: simulator only
 ```
 
-The script works **with or without sudo rights** and can be run again at any time:
+The script works **with or without sudo rights** and can be run again at any time (it only does what is missing):
 
 | Step | with sudo | without sudo |
 |---|---|---|
-| Camera library `picamera2` | installed via apt | must be present (pre-installed on Raspberry Pi OS) |
+| Camera library | `picamera2` (Camera Module) or `v4l-utils` (USB) via apt | must be present (`picamera2` is pre-installed on Raspberry Pi OS) |
 | OpenCV, SciPy, Flask, waitress | installed via apt | installed into `.venv` with pip – ready-made packages only; NumPy stays the system version |
 | Python environment `.venv` | with access to the system packages (`--system-site-packages`) | same |
-| `config.json` | from the Pi 3 + Camera Module v2 preset, asks for the setup PIN | same |
+| `config.json` | copied from `config.example.json` with the chosen camera; asks for the setup PIN | same |
 | Autostart (unless `--no-autostart`) | system service `qc` | user service `qc` (fallback: `crontab @reboot`) |
 
 **Why the system NumPy:** `picamera2` comes from apt and is built for the NumPy of the operating system – NumPy 1.x on
 Raspberry Pi OS Bookworm (Python 3.11), NumPy 2.x on Trixie (Python 3.13). A different NumPy major version in the
 environment breaks the camera, and a fixed limit such as `numpy<2` cannot be installed on Trixie at all (there is no
 NumPy 1.x for Python 3.13). The installer therefore pins `numpy==<system version>`, so pip only picks OpenCV/SciPy
-versions that fit it. By hand: `.venv/bin/pip install -e . "numpy==$(python3 -c 'import numpy; print(numpy.__version__)')"`.
+versions that fit it.
 
-**Updating** (keeps models, results, configuration and the Python environment):
+**Updating** (keeps models, results, calibration, configuration and the Python environment):
 
 ```bash
-systemctl --user stop qc 2>/dev/null; sudo systemctl stop qc 2>/dev/null   # whichever autostart is used
-mv ~/pi_qc ~/pi_qc_old                                       # keep the old version as a backup
-unzip EdgeAi_v2.1.2.zip -d ~                                  # → ~/pi_qc (same path, so the autostart still works)
-mv ~/pi_qc_old/data ~/pi_qc_old/config.json ~/pi_qc_old/.venv ~/pi_qc/
-cd ~/pi_qc && bash deploy/install.sh --no-autostart          # installs what the new version needs
+sudo systemctl stop qc                  # or: systemctl --user stop qc (installed without sudo)
+cd ~/EdgeAI && git pull
+bash deploy/install.sh --usb            # installs what the new version needs and restarts the service
 ```
 
-Models of older versions keep working; teaching them in again is recommended (reference screening, learned
-tolerances). The start-up log lists config sections of version 1 that are now ignored (e.g. `self_learning`).
+Models of older versions keep working; teaching them in again is recommended after a change of camera or
+calibration. The start-up log lists config entries that are no longer used.
 
 | Task | with sudo | without sudo |
 |---|---|---|
 | Restart after a configuration change | `sudo systemctl restart qc` | `systemctl --user restart qc` |
 | Live log / errors | `journalctl -u qc -f` | `journalctl --user -u qc -f` |
-| Start by hand (stop the service first) | `.venv/bin/python main.py web --camera pi` | same |
-| Camera test (service stopped) | `rpicam-hello --list-cameras` | same |
-| Time per processing step | `.venv/bin/python main.py benchmark` | same |
+| Start by hand (stop the service first) | `.venv/bin/qc web` | same |
+| Camera test (service stopped) | `rpicam-hello --list-cameras` / `v4l2-ctl --list-devices` | same |
+| Time per processing step | `.venv/bin/qc benchmark` | same |
 
 The log file `data/logs/qc.log` is written in every case.
 
@@ -358,16 +395,22 @@ belt speed constant between teach-in and inspection; run the browser on another 
 
 Install with `bash deploy/install.sh --usb` (no picamera2; installs `v4l-utils` for the camera controls).
 
-| Recommended setting in `config.json` | Value | Why |
-|---|---|---|
-| `camera.source` | `usb:0` | `/dev/video0` – which number: `v4l2-ctl --list-devices` (the entry *UVC Camera*) |
-| `camera.usb_capture`, `usb_format` | `[1280, 960]`, `MJPG` | The C310's full 4:3 frame; MJPG for the full frame rate (YUYV is uncompressed and slow at this size). |
-| `camera.width/height` | 640 × 480 | Every frame is scaled to the working size – the 2× margin is the room for the **digital zoom** of the automatic camera setup (`autosetup.max_zoom` 2.0: never upscaled). |
-| `camera.exposure_us` | 2000 | Manual exposure; the C310 counts in 100 µs steps (20). The automatic camera setup adjusts it. |
-| `camera.power_line_hz` | 50 | Mains frequency of the lighting: the C310 ships set to 60 Hz → flicker stripes under 50 Hz lamps. |
-| `camera.usb_white_balance_k` | 4000 | Fixed white balance (kelvin) – no colour drift between parts. |
-| `trigger.mode` | `still` | Stop-and-go belt: picture only when the part rests in the centre. |
-| `trigger.detect_width`, `ui.preview_fps` | 320, 10 | The Pi 5 has the computing power for it. |
+`config.example.json` is set up for this camera with a fast, continuous belt in mind (MJPG 1280 × 720 at
+30 fps, working width 960 px). For the **highest accuracy** on a stop-and-go belt or in the manual mode (version 2.6,
+"accuracy before speed") change these entries in `config.json`:
+
+| Setting in `config.json` | Fast (example) | Accurate | Why |
+|---|---|---|---|
+| `camera.source` | `usb:0` | `usb:0` | `/dev/video0` – which number: `v4l2-ctl --list-devices` (the entry *UVC Camera*) |
+| `camera.usb_capture`, `usb_format` | –, `MJPG` | `[1280, 960]`, `YUYV` | The C310's full 4:3 frame, uncompressed – MJPG compression blurs edges in 8 × 8 blocks. |
+| `camera.fps` | 30 | 7.5 | YUYV at full size delivers 7.5 fps – enough when the part rests. |
+| `localization.work_width` | 960 | 1280 | Full resolution for the inspection (≈ 0.1 s per image on a Pi 5). |
+| `autosetup.max_zoom` | 2.5 | 1.0 | No digital zoom – at full resolution it would only enlarge pixels. |
+| `camera.exposure_us`, `autosetup.max_exposure_us` | 5000, 8000 | 10000, 20000 | Longer exposure is fine for a resting part: less noise. |
+| `autosetup.min_gain`, `autosetup.flicker_free_hz` | 1.0, 0 | 0.25, 50 | Exposure a whole multiple of the lamp flicker (10 ms at 50 Hz), so every image gets the same light; the lower gain keeps such long exposures from overexposing. |
+| `trigger.mode` | `pass` | `still` | Picture only when the part rests in the centre. |
+| `camera.power_line_hz` | 50 | 50 | The C310 ships set to 60 Hz → flicker stripes under 50 Hz lamps. |
+| `camera.usb_white_balance_k` | 4500 | 4500 | Fixed white balance (kelvin) – no colour drift between parts. |
 
 What the program does with a USB camera (`qc/usb_camera.py`): a grabber thread reads the camera all the time and keeps
 only the **newest** frame (USB cameras queue frames); exposure, gain, white balance, mains frequency and the automatic
@@ -410,15 +453,41 @@ data/models/<name>/     meta.json (settings, sensitivity, camera profile, versio
                         arrays.npz, refs/*.png, pending/ (accepted parts waiting), known_bad/ (test parts),
                         previous/ (the version before the last update)
 data/results/<date>/    inspection_log.csv, feedback_log.csv, NOK images (marked + original)
-data/archive/*.zip      finished batches (results + summary.txt/summary.json)
+data/archive/*.zip      finished batches (results, parts.csv, charts, summary.txt/summary.json)
+data/calibration/       camera calibration (lens.json, flat.npz)
+data/qc.sqlite          database of every inspected part (parts overview)
+data/experiments/       Tuning Lab experiment log per part type
 data/logs/qc.log        log file
 ```
+
+None of this is in Git – back up the `data` folder (above all `data/models`) before reinstalling the Pi.
+
+## Configuration
+
+Every setting has a default in `qc/config.py` (one dataclass per section, each entry commented there).
+`config.json` in the project folder overrides them; `config.example.json` lists every entry with its default and is
+the template the installer copies. The file is checked at start: a typo or an invalid value stops the program with
+a message that names the entry. Start with another file: `qc --config other.json web`.
+
+| Section | What |
+|---|---|
+| `camera` | source (`sim`, `pi`, `usb:<n>`, `folder:<path>`), resolution, frame rate, exposure, white balance, scale; simulator settings (`sim_…`) |
+| `localization` | finding and aligning the part: working width, detection blur, rotation search, mirror |
+| `trigger` | capture mode (`pass`, `still`, `manual`), belt direction, trigger band |
+| `method` | inspection methods, representations, tolerances, thresholds, fusion decision |
+| `inspection` | shots per part, majority vote, averaging at standstill, *unsure* band |
+| `storage` | folders, database, which images are kept |
+| `drift`, `learning`, `autosetup` | drift monitor, continuous improvement, automatic camera setup |
+| `ui`, `lcd` | setup PIN and timeout, live image; LCD display |
+| `target_reference_count`, `tuning_profiles` | good parts per teach-in; saved Tuning Lab recipes |
 
 ## Project structure
 
 ```
 main.py                    entry point (python main.py …) – the commands are in qc/cli.py
+config.example.json        every setting with its default – template for config.json
 pyproject.toml             dependencies and tool settings (pytest, coverage, ruff, mypy)
+docs/                      INSTALL.md (installation guide), DEVELOPER_GUIDE.md, screenshots
 .github/workflows/ci.yml   CI: format, lint, types and tests on every push to main and every pull request
 qc/config.py               all parameters (dataclasses, overridable via config.json, validated)
 qc/camera.py               camera interface, Pi camera, image folder, simulator
@@ -456,6 +525,8 @@ tests/                     pytest – 151 tests, incl. complete web workflows wi
 
 ## Development and code standards
 
+How the code is organised, how it developed and how to extend it: [developer guide](docs/DEVELOPER_GUIDE.md).
+
 | Standard | Tool | Command | Status |
 |---|---|---|---|
 | PEP 8 formatting | ruff format (Black style, 99 characters) | `ruff format .` | ✓ all files |
@@ -472,7 +543,7 @@ The few `# noqa` comments in the code each give their reason on the same line.
 The tests run in parallel (one process per CPU core); `pytest -n 0` runs them one after another, e.g. for debugging.
 
 Design principles: **one responsibility per module** (the former 700-line `QCSystem` with three mixins is now a
-coordinator plus small components: `CameraSetup`, `ModelStore`, `ModelImprovement`, …; the three inspection methods
+coordinator plus small components: `CameraSetup`, `ModelStore`, `ModelImprovement`, …; the four inspection methods
 have one module each), **composition instead of mixins**, **pure functions where possible**
 (`vote`, `decide`, `autosetup`) because they are easy to test, and **KISS/YAGNI** – features that the task does not
 need were removed instead of being kept "just in case".

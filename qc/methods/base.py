@@ -48,9 +48,8 @@ class Defect:
     detail: str = ""
     severity: float = 1.0  # deviation relative to the tolerance
     channel: str = ""  # lighting channel ("front"/"back") in dual-light mode
-    name: str = (
-        ""  # name given by the operator for a marked defect type (overrides the standard label)
-    )
+    # name given by the operator for a marked defect type (overrides the standard label)
+    name: str = ""
 
     @property
     def label(self) -> str:

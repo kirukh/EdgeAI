@@ -266,6 +266,7 @@ class QCSystem:
             self._frame_cv.wait_for(lambda: self._frame_seq >= target, timeout)
 
     def _camera_loop(self) -> None:
+        """Camera thread: read frames, run the trigger, queue the shots of each part."""
         t_fps, n, last_preview = time.time(), 0, 0.0
         while not self._stop.is_set():
             frame = self._read()
@@ -414,6 +415,7 @@ class QCSystem:
 
     # ------------------------------------------------------------------ preview
     def _update_preview(self, frame: np.ndarray) -> None:
+        """Encode the live image for the web UI, with trigger lines and a status bar."""
         img = resize_to_width(frame, PREVIEW_WIDTH).copy()
         if not self.cam.draw_focus(img, frame) and self.camera.continuous:
             self.trigger.draw(img)
@@ -455,6 +457,7 @@ class QCSystem:
         ).start()
 
     def _run_camera_setup(self) -> None:
+        """Static step of the automatic camera setup (runs in its own thread)."""
         if isinstance(self.camera, SimulatorSource):
             self.camera.hold_part(True)
         try:
@@ -661,6 +664,7 @@ class QCSystem:
         ).start()
 
     def _train(self, name: str, frames: list[np.ndarray]) -> None:
+        """Train a model from the teach-in frames and make it active (runs in its own thread)."""
         try:
             model = QCModel.train(
                 name, frames, self.cfg.localization, self.cfg.method, self.mm_per_px

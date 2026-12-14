@@ -23,9 +23,8 @@ import numpy as np
 from .alignment import PartDetection, detect_part, resize_to_width, to_gray
 from .config import LocalizationConfig, TriggerConfig
 
-STILL_TOLERANCE = (
-    0.004  # "still": centroid movement over still_frames frames (fraction of the image size)
-)
+# "still": centroid movement over still_frames frames (fraction of the image size)
+STILL_TOLERANCE = 0.004
 
 
 class PartTrigger:

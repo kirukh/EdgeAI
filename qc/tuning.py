@@ -6,8 +6,8 @@ decision rule) retrain the model from its stored good references. The working re
 change on an existing model: detail lost when the references were scaled down cannot be brought
 back, so a new resolution needs a new teach-in.
 
-The setup area's Tuning Lab (``web/tuning_api.py``) uses this module; ``QCSystem.tune_model``
-applies a change to the active or a stored model.
+The setup area's Tuning Lab (routes in ``web/setup_api.py``) uses this module;
+``QCSystem.tune_model`` applies a change to the active or a stored model.
 """
 
 from __future__ import annotations

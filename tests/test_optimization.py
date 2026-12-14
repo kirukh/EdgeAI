@@ -1,4 +1,4 @@
-"""Regression tests for the optimization lab additions."""
+"""Scharr representation, detection blur, camera frame rate and their validation."""
 
 import cv2
 import numpy as np

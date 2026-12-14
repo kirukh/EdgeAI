@@ -79,14 +79,12 @@ class InspectionResult:
     shots: list[str] = field(default_factory=list[Any])  # status of each shot (majority vote)
     worst: float = 0.0  # highest decisive score (picks the representative shot)
     unsure: bool = False  # close to the limit – a second look is recommended (inspection.assess)
-    margin: float = (
-        0.0  # highest score relative to its decision level (1.0 = exactly at the limit)
-    )
+    # highest score relative to its decision level (1.0 = exactly at the limit)
+    margin: float = 0.0
     reason: str = ""  # short plain-language reason (defects, or what is close to the limit)
     part_id: int | None = None  # number in the parts database
-    rule_hit: bool = (
-        False  # a defect type marked by hand was found (a definite NOK, never "unsure")
-    )
+    # a defect type marked by hand was found (a definite NOK, never "unsure")
+    rule_hit: bool = False
     mm_per_px: float | None = None  # scale of the measurements (None = only pixels)
 
     @property
@@ -362,9 +360,8 @@ class QCModel:
         # Camera settings found by the automatic camera setup (exposure, gain, white balance,
         # focus, zoom/crop, belt axis) – applied when the model is selected.
         self.camera_profile: dict[str, Any] | None = None
-        self.calibration = (
-            ""  # stamp of the camera calibration the references were taken with ("" = none)
-        )
+        # stamp of the camera calibration the references were taken with ("" = none)
+        self.calibration = ""
         self._ref_frames: list[np.ndarray] | None = None
         self._refs_dir: Path | None = None
         self._legacy = False  # loaded from the full version's folder layout
@@ -712,6 +709,7 @@ class QCModel:
         return path
 
     def _write_meta(self, folder: Path) -> None:
+        """Write meta.json: everything about the model except the arrays."""
         meta = {
             "format": FORMAT,
             "name": self.name,

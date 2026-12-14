@@ -1,3 +1,5 @@
+"""Tuning Lab: per-part recipes, retraining, validation and the experiment log."""
+
 import pytest
 
 from qc import tuning

@@ -199,9 +199,8 @@ class GeometryMethod(Method):
     """Holes and outline against the nominal geometry learned from the good parts."""
 
     name = "geometry"
-    outline_tolerated: np.ndarray | None = (
-        None  # outline deviations accepted by the operator (mask)
-    )
+    # outline deviations accepted by the operator (mask)
+    outline_tolerated: np.ndarray | None = None
 
     def fit(self, samples: list[AlignedPart], accepted: Collection[int] = ()) -> None:
         """Nominal holes and outline from the good parts.

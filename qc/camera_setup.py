@@ -55,13 +55,11 @@ class CameraSetup:
         self.base_axis = cfg.trigger.axis
         self.applied: dict[str, Any] | None = None  # settings currently applied to the camera
         self.status: dict[str, Any] | None = None  # running/last static setup (shown in the UI)
-        self.pending_profile: dict[str, Any] | None = (
-            None  # result of the static step, waiting for teach-in
-        )
+        # result of the static step, waiting for teach-in
+        self.pending_profile: dict[str, Any] | None = None
         self.profile: dict[str, Any] | None = None  # profile of the part being taught in
-        self.path: dict[str, Any] | None = (
-            None  # first moving part during teach-in: belt direction + zoom
-        )
+        # first moving part during teach-in: belt direction + zoom
+        self.path: dict[str, Any] | None = None
         self.focus: dict[str, Any] | None = None  # focus assistant {"until", "best", "value"}
 
     @property
@@ -267,6 +265,7 @@ class CameraSetup:
     def _notes(
         self, prof: dict[str, Any], gain: float, diameter: tuple[float, float], edge: float | None
     ) -> list[str]:
+        """Plain-language hints about contrast, light, part size and focus."""
         ac, notes = self.cfg.autosetup, []
         if prof["contrast"] < LOW_CONTRAST:
             notes.append(

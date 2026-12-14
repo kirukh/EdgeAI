@@ -282,6 +282,7 @@ def _draw_hole(
     value: float,
     thickness: int = cv2.FILLED,
 ) -> None:
+    """Draw hole ``h`` of a part centred at (cx, cy); 8× sub-pixel precision via ``shift=3``."""
     if h["shape"] == "circle":
         cv2.circle(
             img,

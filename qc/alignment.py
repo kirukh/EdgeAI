@@ -655,6 +655,11 @@ def _ecc_refine(
     outline_datum: bool = False,
     norm_work: np.ndarray | None = None,
 ) -> AlignedPart | None:
+    """ECC fine alignment of a roughly aligned part to the reference (sub-pixel).
+
+    Returns None if ECC fails or the correction is implausible (> 10 % of the canvas or > 5°).
+    """
+
     # Registration on the smoothed shape only. Surface texture such as brushed metal
     # rotates with the part and would otherwise bias the result.
     # outline_datum=True: only the filled outer contour is used (like datum edges on a

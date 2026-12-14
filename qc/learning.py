@@ -14,7 +14,7 @@ offset hole, a mark on the surface. With "Result wrong? → within our tolerance
                                                     yes → new version (previous kept for undo)
                                                     no  → model unchanged, reasons reported
 
-How a deviation is learned (methods.py): only *locally* – the tolerance of that hole, the
+How a deviation is learned (``qc/methods``): only *locally* – the tolerance of that hole, the
 tolerance map of that image region. The global thresholds stay, so accepting a shifted hole does
 not make the model blind for scratches. Parts the operator accepted are never removed by the
 reference screening; the model only learns from confirmed decisions, never by itself.

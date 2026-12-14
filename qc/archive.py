@@ -125,6 +125,7 @@ def summarize(results_dir: str | Path) -> dict[str, Any]:
 
 
 def _summary_text(label: str, s: dict[str, Any]) -> str:
+    """Human-readable summary.txt of a batch."""
     lines = [
         f"Batch:            {label}",
         f"Archived:         {datetime.now().isoformat(timespec='seconds')}",

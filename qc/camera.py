@@ -356,9 +356,8 @@ class SimulatorSource(CameraSource):
     """
 
     name = "Simulator"
-    NOISE_FRAMES = (
-        8  # sensor noise frames reused in turn (new random numbers per frame cost ~14 ms)
-    )
+    # sensor noise frames reused in turn (new random numbers per frame cost ~14 ms)
+    NOISE_FRAMES = 8
 
     def __init__(self, cfg: CameraConfig, seed: int | None = None):
         from . import synthetic

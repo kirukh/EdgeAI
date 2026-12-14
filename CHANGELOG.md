@@ -15,6 +15,11 @@
 - Dead code removed (write-only counters, unused parameters, redundant checks).
 - Code standard: PEP 8 via `ruff format` (99 characters) and an extended `ruff check` rule set, PEP 257 docstrings
   in the Google convention, `mypy --strict` – applied to every file.
+- Documentation rewritten: `docs/INSTALL.md` is a step-by-step guide from a new Raspberry Pi (no previous knowledge
+  needed); new `docs/DEVELOPER_GUIDE.md` (architecture, project history, workflow, open tasks); README with Tuning Lab,
+  camera calibration and configuration sections; screenshots taken again with the current UI.
+- `config.example.json` lists every setting again (the `edge` method, the `lcd` section, `storage.database`,
+  `camera.usb_sharpness` and other entries added since 2.4 were missing); the installer writes the chosen camera (`pi`, `usb:0`, `sim`) into `config.json`.
 
 ## 2.10.1 (2026-12-01)
 

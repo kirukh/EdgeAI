@@ -225,6 +225,7 @@ class PartDisplay:
             self._cv.notify_all()
 
     def _run(self) -> None:
+        """Display thread: writes the newest state; I²C errors never reach the inspection."""
         lcd = None
         while True:
             with self._cv:

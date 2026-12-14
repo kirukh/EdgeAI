@@ -213,9 +213,8 @@ class USBCameraSource(CameraSource):
         self.ctl = controls(self.path) if self.is_device else None
         self.can_control = bool(self.ctl and self.ctl.has("exposure"))
         self.crop: tuple[float, ...] = FULL
-        self.correction: Any = (
-            None  # FrameCorrection (calibration.py): flat field + lens, before the zoom
-        )
+        # FrameCorrection (calibration.py): flat field + lens, before the zoom
+        self.correction: Any = None
         self.exposure: tuple[int, float] | None = None
         self._setup_controls()
         self.info = self._describe()
@@ -236,6 +235,7 @@ class USBCameraSource(CameraSource):
 
     # ---- set-up ----
     def _setup_controls(self) -> None:
+        """Set exposure, white balance and the other fixed controls of the camera."""
         cfg, ctl = self.cfg, self.ctl
         if ctl is None:
             return

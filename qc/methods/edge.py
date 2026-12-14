@@ -404,6 +404,7 @@ class EdgeMethod(Method):
         signed: np.ndarray,
         mm_per_px: float | None,
     ) -> list[Defect]:
+        """One defect per run of out-of-tolerance points on each contour (feature ``f``)."""
         out = []
         for k in range(int(self.seg.max()) + 1):
             index = np.flatnonzero(self.seg == k)
