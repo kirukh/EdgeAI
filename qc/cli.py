@@ -20,11 +20,15 @@ import sys
 import time
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import cv2
 import numpy as np
 
 from .config import AppConfig, ConfigError
+
+if TYPE_CHECKING:
+    from flask import Flask
 
 
 def _setup_logging(cfg: AppConfig) -> Path:
@@ -33,6 +37,7 @@ def _setup_logging(cfg: AppConfig) -> Path:
     log_dir.mkdir(parents=True, exist_ok=True)
     log = logging.getLogger("qc")
     log.setLevel(logging.INFO)
+    log.propagate = False  # a library may configure the root logger – otherwise every line appears twice
     if not log.handlers:
         fh = RotatingFileHandler(log_dir / "qc.log", maxBytes=1_000_000, backupCount=3, encoding="utf-8")
         fh.setFormatter(logging.Formatter("%(asctime)s %(levelname)-7s %(message)s"))
@@ -43,7 +48,7 @@ def _setup_logging(cfg: AppConfig) -> Path:
     return log_dir / "qc.log"
 
 
-def _serve(app, host: str, port: int) -> None:
+def _serve(app: Flask, host: str, port: int) -> None:
     """waitress (production WSGI server, if installed) – otherwise Flask's built-in server."""
     try:
         from waitress import serve
@@ -53,7 +58,7 @@ def _serve(app, host: str, port: int) -> None:
     serve(app, host=host, port=port, threads=8, channel_timeout=60, ident=None)
 
 
-def _cfg(args) -> AppConfig:
+def _cfg(args: argparse.Namespace) -> AppConfig:
     cfg = AppConfig.load(args.config)
     if getattr(args, "camera", None):
         cfg.camera.source = args.camera
@@ -63,23 +68,36 @@ def _cfg(args) -> AppConfig:
         cfg.method.diff_representation = args.diff_rep
     if getattr(args, "pca_rep", None):
         cfg.method.pca_representation = args.pca_rep
+    if getattr(args, "work_width", None):
+        cfg.localization.work_width = int(args.work_width)
+    if getattr(args, "detection_blur", None) is not None:
+        cfg.localization.detection_blur = int(args.detection_blur)
     if getattr(args, "lighting", None) and hasattr(cfg.camera, "sim_lighting"):
         cfg.camera.sim_lighting = args.lighting
     return cfg
 
 
-def cmd_web(args):
+def cmd_web(args: argparse.Namespace) -> None:
+    """``qc web``: starts the camera, the inspection system and the web UI."""
     from .camera import open_camera
     from .system import QCSystem
     from .web import create_app
 
     cfg = _cfg(args)
+    found = Path(args.config).exists()
+    print(f"Configuration: {Path(args.config).resolve()}" + ("" if found else "  (not found – default settings)"))
     if args.part_type:
         cfg.camera.sim_part_type = args.part_type
     if args.any_angle:
         cfg.camera.sim_any_angle = True
     log_file = _setup_logging(cfg)
-    system = QCSystem(cfg, open_camera(cfg.camera))
+    try:
+        camera = open_camera(cfg.camera)
+    except (RuntimeError, ImportError) as e:
+        hint = "  USB camera: is it plugged in? Which device is it – v4l2-ctl --list-devices – camera.source"
+        hint += ' in config.json, e.g. "usb:0".  Pi camera: rpicam-hello --list-cameras.'
+        raise SystemExit(f"Camera {cfg.camera.source!r} could not be opened: {e}\n{hint}") from None
+    system = QCSystem(cfg, camera)
     system.start()
     print(f"Web UI: http://{args.host}:{args.port}/  (camera: {system.camera.name}, log: {log_file})")
     try:
@@ -88,7 +106,8 @@ def cmd_web(args):
         system.stop()
 
 
-def cmd_train(args):
+def cmd_train(args: argparse.Namespace) -> None:
+    """``qc train``: teaches a part type from a folder of good-part images."""
     from .evaluate import load_folder
     from .model import QCModel
 
@@ -104,7 +123,8 @@ def cmd_train(args):
         print("WARNING:", w)
 
 
-def cmd_inspect(args):
+def cmd_inspect(args: argparse.Namespace) -> int:
+    """``qc inspect``: inspects images with a saved model; exit code 1 if a part is NOK."""
     from .model import QCModel
 
     cfg = _cfg(args)
@@ -128,7 +148,8 @@ def cmd_inspect(args):
     return 1 if n_nok else 0
 
 
-def cmd_archive(args):
+def cmd_archive(args: argparse.Namespace) -> int:
+    """``qc archive``: zips all results and empties the results folder (batch finished)."""
     from . import archive as qa
 
     cfg = _cfg(args)
@@ -145,7 +166,7 @@ def cmd_archive(args):
     return 0
 
 
-def cmd_benchmark(args):
+def cmd_benchmark(args: argparse.Namespace) -> None:
     """Measures the time of every processing step – run it on the Raspberry Pi."""
     from . import synthetic as S
     from .alignment import align_part
@@ -203,16 +224,28 @@ def cmd_benchmark(args):
     print("Faster: smaller localization.work_width, rotation_search 'flip'/'off' for guided parts, fewer methods.")
 
 
-def cmd_generate(args):
+def cmd_generate(args: argparse.Namespace) -> None:
+    """``qc generate``: writes a synthetic test dataset (train/, test/ok, test/nok/<defect>)."""
     from .synthetic import generate_dataset
 
     out = generate_dataset(
-        args.out, args.part_type, args.lighting, args.n_train, args.n_good, args.n_defect, args.seed, args.any_angle
+        args.out,
+        args.part_type,
+        args.lighting,
+        args.n_train,
+        args.n_good,
+        args.n_defect,
+        args.seed,
+        args.any_angle,
+        args.motion_blur,
+        args.defocus,
+        args.glare,
     )
     print(f"Dataset created: {out}")
 
 
-def cmd_evaluate(args):
+def cmd_evaluate(args: argparse.Namespace) -> None:
+    """``qc evaluate``: compares methods × representations on synthetic data or own photos."""
     from . import evaluate as E
 
     cfg = _cfg(args)
@@ -227,7 +260,15 @@ def cmd_evaluate(args):
                 title = f"Part {pt}, {'front light' if light == 'front' else 'backlight'}"
                 print(f"\n== {title} ==")
                 train, test = E.synthetic_sets(
-                    pt, light, n_good=args.n_good, n_per_defect=args.n_defect, seed=args.seed, any_angle=args.any_angle
+                    pt,
+                    light,
+                    n_good=args.n_good,
+                    n_per_defect=args.n_defect,
+                    seed=args.seed,
+                    any_angle=args.any_angle,
+                    motion_blur_px=args.motion_blur,
+                    defocus_sigma=args.defocus,
+                    glare_strength=args.glare,
                 )
                 rows = E.evaluate(train, test, grid, cfg.localization)
                 md_parts.append(E.to_markdown(rows, title))
@@ -249,15 +290,64 @@ def cmd_evaluate(args):
         print(f"Table saved: {args.md}")
 
 
+def cmd_lcd_test(args: argparse.Namespace) -> int:
+    """Runs through every state of the LCD with its colour (settings from the lcd section of config.json,
+    also if the display is disabled there)."""
+    from .lcd import COLOURS, GroveLCD, address, open_bus
+
+    c = AppConfig.load(args.config).lcd
+    print(f"LCD at I2C bus {c.bus}, text {c.lcd_address}, backlight {c.rgb_address}")
+    try:
+        lcd = GroveLCD(open_bus(c.bus), address(c.lcd_address), address(c.rgb_address))
+        steps = [  # (part number, line 2, colour, what it means)
+            (0, c.ready_text, "idle", "blue  – inspection started, waiting for the first part"),
+            (1, c.ok_text, "OK", "green – part OK"),
+            (1, c.ready_text, "idle", f"blue  – no new part for {c.result_seconds:g} s"),
+            (2, c.nok_text, "NOK", "red   – part NOT OK"),
+            (2, c.no_part_text, "NO_PART", "amber – no complete part in the picture"),
+            (2, c.stopped_text, "idle", "blue  – inspection stopped"),
+        ]
+        for n, line2, state, meaning in steps:
+            lcd.write(c.line1.format(n=n), line2)
+            lcd.colour(COLOURS[state])
+            print(f"   {c.line1.format(n=n):<10} / {line2:<10}  {meaning}")
+            time.sleep(2)
+        lcd.off()
+        print("   display cleared and dark – qc web resets it again when it starts")
+    except (OSError, RuntimeError) as e:
+        print(
+            f"LCD not reachable: {e}\n   Check the cable (SDA/SCL), I2C switched on (sudo raspi-config → Interface "
+            "Options → I2C) and the addresses:  i2cdetect -y 1",
+            file=sys.stderr,
+        )
+        return 1
+    if not c.enabled:
+        print('Works. Switch it on for the inspection in config.json:  "lcd": {"enabled": true}')
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
+    """Command line entry point (``qc`` / ``python main.py``); returns the exit code."""
     p = argparse.ArgumentParser(prog="qc", description="AI-assisted quality inspection of metal parts (Raspberry Pi)")
     p.add_argument("--config", default="config.json", help="JSON configuration (optional)")
     sub = p.add_subparsers(dest="cmd", required=True)
 
-    def method_args(sp):
-        sp.add_argument("--methods", help="e.g. geometry,diff,pca")
+    def method_args(sp: argparse.ArgumentParser) -> None:
+        sp.add_argument("--methods", help="e.g. geometry,edge,diff,pca")
         sp.add_argument("--diff-rep", help="image representation for the reference comparison")
         sp.add_argument("--pca-rep", help="image representation for the ML anomaly detection")
+        sp.add_argument(
+            "--work-width",
+            type=int,
+            choices=[640, 800, 960, 1280],
+            help="inspection working width; higher preserves more detail but costs CPU/RAM",
+        )
+        sp.add_argument(
+            "--detection-blur",
+            type=int,
+            choices=[0, 3, 5, 7, 9],
+            help="localization Gaussian kernel; 0 disables pre-blur",
+        )
 
     w = sub.add_parser("web", help="start the web UI")
     w.add_argument("--camera", help="sim | pi | usb:0 | folder:<path>")
@@ -293,6 +383,9 @@ def main(argv: list[str] | None = None) -> int:
     method_args(b)
     b.set_defaults(func=cmd_benchmark)
 
+    lc = sub.add_parser("lcd-test", help="run through all states of the LCD display (texts and colours)")
+    lc.set_defaults(func=cmd_lcd_test)
+
     g = sub.add_parser("generate", help="generate a synthetic test dataset")
     g.add_argument("--out", default="data/synth")
     g.add_argument("--part-type", default="A", choices=["A", "B", "C", "D"])
@@ -302,6 +395,9 @@ def main(argv: list[str] | None = None) -> int:
     g.add_argument("--n-defect", type=int, default=5)
     g.add_argument("--seed", type=int, default=0)
     g.add_argument("--any-angle", action="store_true", help="parts in any rotation (0–360°)")
+    g.add_argument("--motion-blur", type=int, default=0, help="synthetic horizontal motion blur kernel in px (0 = off)")
+    g.add_argument("--defocus", type=float, default=0.0, help="synthetic Gaussian defocus sigma in px (0 = off)")
+    g.add_argument("--glare", type=float, default=0.0, help="synthetic specular highlight strength (0 = off)")
     g.set_defaults(func=cmd_generate)
 
     e = sub.add_parser("evaluate", help="compare methods × representations")
@@ -309,6 +405,9 @@ def main(argv: list[str] | None = None) -> int:
     e.add_argument("--lightings", default="front,back")
     e.add_argument("--part-types", default="A,B", help="comma-separated, from A,B,C,D")
     e.add_argument("--any-angle", action="store_true", help="parts in any rotation (0–360°)")
+    e.add_argument("--motion-blur", type=int, default=0, help="synthetic horizontal motion blur kernel in px (0 = off)")
+    e.add_argument("--defocus", type=float, default=0.0, help="synthetic Gaussian defocus sigma in px (0 = off)")
+    e.add_argument("--glare", type=float, default=0.0, help="synthetic specular highlight strength (0 = off)")
     e.add_argument("--n-good", type=int, default=40)
     e.add_argument("--n-defect", type=int, default=10)
     e.add_argument("--seed", type=int, default=0)

@@ -19,6 +19,6 @@ function toast(text, kind) {
   document.body.appendChild(t); setTimeout(() => t.remove(), 4500);
 }
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const MODE = { idle: "Ready", camera_setup: "Adjusting camera", learning: "Learning", training: "Training", inspecting: "Inspection running" };
+const MODE = { idle: "Ready", camera_setup: "Adjusting camera", calibrating: "Calibrating", learning: "Learning", training: "Training", inspecting: "Inspection running" };
 const FB = { false_alarm: ["false alarm", "bad"], missed: ["missed defect", "bad"], confirmed_ok: ["✓ confirmed", "good"],
              confirmed_nok: ["✓ confirmed", "good"] };
