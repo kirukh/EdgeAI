@@ -23,7 +23,6 @@ reference screening; the model only learns from confirmed decisions, never by it
 from __future__ import annotations
 
 import json
-import os
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -38,8 +37,10 @@ PENDING, KNOWN_BAD = "pending", "known_bad"
 
 
 class LearningStore:
-    """Accepted (``pending``) and confirmed defective (``known_bad``) parts of one part type,
-    stored next to the model: ``<model>/<kind>/<stem>.png`` + ``<stem>.json``."""
+    """Accepted (``pending``) and confirmed defective (``known_bad``) parts of one part type.
+
+    Stored next to the model: ``<model>/<kind>/<stem>.png`` + ``<stem>.json``.
+    """
 
     def __init__(self, model_dir: Path):
         self.dir = Path(model_dir)
@@ -52,7 +53,7 @@ class LearningStore:
         cv2.imwrite(str(folder / f"{stem}.png"), frame)
         tmp = folder / f"{stem}.json.tmp"
         tmp.write_text(json.dumps(info, ensure_ascii=False), encoding="utf-8")
-        os.replace(tmp, folder / f"{stem}.json")
+        tmp.replace(folder / f"{stem}.json")
         stems = self.stems(kind)
         self.remove(kind, stems[: max(0, len(stems) - limit)])
         return stem
@@ -72,7 +73,13 @@ class LearningStore:
         for stem in self.stems(kind):
             img = cv2.imread(str(self.dir / kind / f"{stem}.png"))
             if img is not None:
-                out.append((stem, img, json.loads((self.dir / kind / f"{stem}.json").read_text(encoding="utf-8"))))
+                out.append(
+                    (
+                        stem,
+                        img,
+                        json.loads((self.dir / kind / f"{stem}.json").read_text(encoding="utf-8")),
+                    )
+                )
         return out
 
     def image_path(self, kind: str, stem: str) -> Path | None:
@@ -100,7 +107,8 @@ class UpdateReport:
     references: int = 0  # references of the new version
     known_bad_checked: int = 0  # known defective parts the current model detects …
     known_bad_still_detected: int = 0  # … and how many of them the candidate still detects
-    still_nok: list[str] = field(default_factory=list[Any])  # accepted parts the candidate still rates NOK
+    # accepted parts the candidate still rates NOK
+    still_nok: list[str] = field(default_factory=list[Any])
     reasons: list[str] = field(default_factory=list[Any])  # why the update was rejected
     used: list[str] = field(default_factory=list[Any])  # names of the learned pending parts
 
@@ -130,10 +138,20 @@ def update_model(model: QCModel, store: LearningStore) -> tuple[QCModel | None, 
     refs = model.reference_frames()
     frames = refs + [f for _, f, _ in pending]
     accepted = [*model.accepted, *range(len(refs), len(frames))]
-    cand = QCModel.train(model.name, frames, model.loc_cfg, model.method_cfg, model.mm_per_px, accepted=accepted)
-    cand.created, cand.sensitivity, cand.camera_profile = model.created, dict(model.sensitivity), model.camera_profile
+    cand = QCModel.train(
+        model.name, frames, model.loc_cfg, model.method_cfg, model.mm_per_px, accepted=accepted
+    )
+    cand.created, cand.sensitivity, cand.camera_profile = (
+        model.created,
+        dict(model.sensitivity),
+        model.camera_profile,
+    )
     cand.calibration, cand.rules = model.calibration, list(model.rules)
-    report.accepted_parts, report.references, report.used = len(pending), cand.n_samples, [s for s, _, _ in pending]
+    report.accepted_parts, report.references, report.used = (
+        len(pending),
+        cand.n_samples,
+        [s for s, _, _ in pending],
+    )
 
     # Release check: a defective part that the current model detects must still be detected.
     # This catches an acceptance by mistake ("this is OK") that contradicts an earlier "defective".
@@ -145,9 +163,10 @@ def update_model(model: QCModel, store: LearningStore) -> tuple[QCModel | None, 
     lost = report.known_bad_checked - report.known_bad_still_detected
     if lost:
         report.reasons.append(
-            f"The new version would no longer detect {lost} of {report.known_bad_checked} part(s) that were "
-            "confirmed as defective – an accepted part probably contradicts an earlier decision. Check the "
-            "accepted parts (setup area → Models), discard the wrong ones and update again."
+            f"The new version would no longer detect {lost} of {report.known_bad_checked} part(s) "
+            "that were confirmed as defective – an accepted part probably contradicts an earlier "
+            "decision. Check the accepted parts (setup area → Models), discard the wrong ones and "
+            "update again."
         )
     for _, frame, _info in pending:  # information: what the update could not learn
         res = cand.inspect(frame, False)
@@ -162,8 +181,10 @@ def update_model(model: QCModel, store: LearningStore) -> tuple[QCModel | None, 
 
 
 def release(model: QCModel, store: LearningStore, report: UpdateReport) -> Path:
-    """Saves a released candidate as the new version (the old one is kept for undo) and removes
-    the learned parts from the waiting list."""
+    """Saves a released candidate as the new version and clears the learned parts.
+
+    The old version is kept for undo; the learned parts leave the waiting list.
+    """
     path = model.save_to(store.dir, keep_previous=True, keep_side_data=True)
     store.remove(PENDING, report.used)
     return path

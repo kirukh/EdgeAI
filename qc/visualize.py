@@ -28,7 +28,11 @@ def _box_pts(bbox: Sequence[float]) -> np.ndarray:
 
 
 def _put_label(
-    img: np.ndarray, text: str, org: tuple[float, float], color: tuple[int, int, int], scale: float = 0.5
+    img: np.ndarray,
+    text: str,
+    org: tuple[float, float],
+    color: tuple[int, int, int],
+    scale: float = 0.5,
 ) -> None:
     x, y = int(org[0]), int(org[1])
     (tw, th), _ = cv2.getTextSize(text, cv2.FONT_HERSHEY_SIMPLEX, scale, 1)
@@ -58,8 +62,11 @@ def annotate(
     heat: np.ndarray | None,
     tags: list[tuple[float, float, str]] | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Returns (full image with markings, detail view of the aligned part). ``tags`` = small names at
-    canvas positions (e.g. "H1" at hole 1) – they match the rows of the measurement table."""
+    """Returns (full image with markings, detail view of the aligned part).
+
+    ``tags`` = small names at canvas positions (e.g. "H1" at hole 1) – they match the rows of the
+    measurement table.
+    """
     frame = aligned.frame.copy()
     h, w = frame.shape[:2]
 
@@ -92,7 +99,9 @@ def annotate(
 
     banner = "OK" if ok else "NOK"
     cv2.rectangle(frame, (0, 0), (110, 46), GREEN if ok else RED, cv2.FILLED)
-    cv2.putText(frame, banner, (12, 36), cv2.FONT_HERSHEY_DUPLEX, 1.2, (255, 255, 255), 2, cv2.LINE_AA)
+    cv2.putText(
+        frame, banner, (12, 36), cv2.FONT_HERSHEY_DUPLEX, 1.2, (255, 255, 255), 2, cv2.LINE_AA
+    )
     return frame, detail
 
 

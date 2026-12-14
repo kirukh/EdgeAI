@@ -12,7 +12,9 @@ from qc.synthetic import compose, make_part, random_pose
 
 def _sample() -> np.ndarray:
     rng = np.random.default_rng(123)
-    return compose(make_part("A", None, rng), random_pose(rng), "front", frame_size=(640, 480), rng=rng)
+    return compose(
+        make_part("A", None, rng), random_pose(rng), "front", frame_size=(640, 480), rng=rng
+    )
 
 
 def test_scharr_representation_is_finite() -> None:

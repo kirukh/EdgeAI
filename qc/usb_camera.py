@@ -5,20 +5,21 @@
   the automatic camera setup: it crops the recorded frame in software.
 * A grabber thread reads the camera all the time and keeps only the NEWEST frame. USB cameras queue
   frames; without this, the inspection could get an image that is several frames old.
-* Exposure, gain, white balance, mains frequency and the automatic frame-rate reduction are set with
-  ``v4l2-ctl`` (package v4l-utils) under the names the camera reports – OpenCV's own exposure
+* Exposure, gain, white balance, mains frequency and the automatic frame-rate reduction are set
+  with ``v4l2-ctl`` (package v4l-utils) under the names the camera reports – OpenCV's own exposure
   properties mean different things in different OpenCV versions. Without v4l2-ctl the camera runs
   with OpenCV's basic settings and cannot be adjusted automatically.
 
-* Many UVC cameras (the C310 among them) pad their MJPG frames with a few bytes. libjpeg decodes the
-  frame correctly but prints "Corrupt JPEG data: N extraneous bytes before marker" for EVERY frame
-  straight to the process's stderr. ``quiet_jpeg_warnings`` filters exactly these lines and counts them.
+* Many UVC cameras (the C310 among them) pad their MJPG frames with a few bytes. libjpeg decodes
+  the frame correctly but prints "Corrupt JPEG data: N extraneous bytes before marker" for EVERY
+  frame straight to the process's stderr. ``quiet_jpeg_warnings`` filters exactly these lines.
 
 Video files and stream URLs (``usb:<file or URL>``) are read the same way, without camera controls.
 """
 
 from __future__ import annotations
 
+import functools
 import os
 import re
 import subprocess
@@ -31,7 +32,7 @@ from typing import Any
 import cv2
 import numpy as np
 
-from .camera import check_fps, CameraSource
+from .camera import CameraSource, check_fps
 from .config import CameraConfig
 
 EXPOSURE_UNIT_US = 100  # UVC "exposure_time_absolute" is given in units of 100 µs
@@ -79,7 +80,12 @@ def parse_controls(text: str) -> dict[str, Control]:
         fields = dict(re.findall(r"(\w+)=(-?\d+)", m.group(3)))
         lo, hi = int(fields.get("min", 0)), int(fields.get("max", 1))
         out[m.group(1)] = Control(
-            m.group(1), m.group(2), lo, hi, int(fields.get("default", lo)), int(fields.get("value", lo))
+            m.group(1),
+            m.group(2),
+            lo,
+            hi,
+            int(fields.get("default", lo)),
+            int(fields.get("value", lo)),
         )
     return out
 
@@ -92,7 +98,12 @@ class V4L2Controls:
         self.available = False
         self.ctrls: dict[str, Control] = {}
         try:
-            res = run(["v4l2-ctl", "-d", device, "--list-ctrls"], capture_output=True, text=True, timeout=5)
+            res = run(
+                ["v4l2-ctl", "-d", device, "--list-ctrls"],
+                capture_output=True,
+                text=True,
+                timeout=5,
+            )
         except (OSError, subprocess.SubprocessError):
             return  # v4l2-ctl not installed
         if res.returncode == 0:
@@ -108,20 +119,30 @@ class V4L2Controls:
         return self.control(key) is not None
 
     def set(self, key: str, value: int) -> int | None:
-        """Sets a control (clamped to its range); returns the value set, or None if there is no such control."""
+        """Sets a control (clamped to its range).
+
+        Returns the value set, or None if there is no such control.
+        """
         c = self.control(key)
         if c is None:
             return None
         v = int(min(c.maximum, max(c.minimum, value)))
-        self.run(["v4l2-ctl", "-d", self.device, "--set-ctrl", f"{c.name}={v}"], capture_output=True, timeout=5)
+        self.run(
+            ["v4l2-ctl", "-d", self.device, "--set-ctrl", f"{c.name}={v}"],
+            capture_output=True,
+            timeout=5,
+        )
         c.value = v
         return v
 
 
 class JpegWarningFilter:
-    """Routes file descriptor 2 (stderr) through a pipe and drops libjpeg's "Corrupt JPEG data"
-    lines – they come from C code, so Python's logging cannot filter them. Everything else is
-    passed on unchanged. Installed once per process (``quiet_jpeg_warnings``)."""
+    """Drops libjpeg's "Corrupt JPEG data" lines from stderr.
+
+    File descriptor 2 (stderr) is routed through a pipe: the lines come from C code, so Python's
+    logging cannot filter them. Everything else is passed on unchanged. Installed once per process
+    (``quiet_jpeg_warnings``).
+    """
 
     PATTERN = b"Corrupt JPEG data"
 
@@ -148,22 +169,20 @@ class JpegWarningFilter:
                 os.write(self._out, buf)
 
 
-_jpeg_filter: JpegWarningFilter | None = None
-
-
+@functools.cache  # one filter per process
 def quiet_jpeg_warnings() -> JpegWarningFilter | None:
-    """Hides libjpeg's harmless per-frame warnings for MJPG cameras (once per process)."""
-    global _jpeg_filter
-    if _jpeg_filter is None:
-        try:
-            _jpeg_filter = JpegWarningFilter()
-        except OSError:
-            return None
-    return _jpeg_filter
+    """Hides libjpeg's harmless per-frame warnings for MJPG cameras."""
+    try:
+        return JpegWarningFilter()
+    except OSError:
+        return None
 
 
 class USBCameraSource(CameraSource):
-    """USB camera (UVC) or a video file/stream: newest frame, software zoom, camera controls via v4l2-ctl."""
+    """USB camera (UVC) or a video file/stream.
+
+    Newest frame, software zoom, camera controls via v4l2-ctl.
+    """
 
     name = "USB camera"
 
@@ -194,7 +213,9 @@ class USBCameraSource(CameraSource):
         self.ctl = controls(self.path) if self.is_device else None
         self.can_control = bool(self.ctl and self.ctl.has("exposure"))
         self.crop: tuple[float, ...] = FULL
-        self.correction: Any = None  # FrameCorrection (calibration.py): flat field + lens, before the zoom
+        self.correction: Any = (
+            None  # FrameCorrection (calibration.py): flat field + lens, before the zoom
+        )
         self.exposure: tuple[int, float] | None = None
         self._setup_controls()
         self.info = self._describe()
@@ -218,14 +239,16 @@ class USBCameraSource(CameraSource):
         cfg, ctl = self.cfg, self.ctl
         if ctl is None:
             return
-        if not ctl.available:  # without v4l2-ctl: OpenCV's basic settings (meaning depends on the version)
+        # without v4l2-ctl: OpenCV's basic settings (meaning depends on the version)
+        if not ctl.available:
             if cfg.exposure_us > 0:
                 self.cap.set(cv2.CAP_PROP_AUTO_EXPOSURE, MANUAL_EXPOSURE)
                 self.cap.set(cv2.CAP_PROP_EXPOSURE, cfg.exposure_us / EXPOSURE_UNIT_US)
             if cfg.lock_white_balance:
                 self.cap.set(cv2.CAP_PROP_AUTO_WB, 0)
             return
-        ctl.set("power_line", POWER_LINE.get(cfg.power_line_hz, 1))  # no flicker stripes under mains lighting
+        # no flicker stripes under mains lighting
+        ctl.set("power_line", POWER_LINE.get(cfg.power_line_hz, 1))
         ctl.set("focus_auto", 0)  # never refocus between parts
         ctl.set("backlight", 0)  # no automatic brightening of dark image regions
         if cfg.usb_sharpness is not None:
@@ -237,20 +260,30 @@ class USBCameraSource(CameraSource):
             ctl.set("wb_temp", cfg.usb_white_balance_k)
 
     def _describe(self) -> str:
-        w, h = int(self.cap.get(cv2.CAP_PROP_FRAME_WIDTH)), int(self.cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+        w, h = (
+            int(self.cap.get(cv2.CAP_PROP_FRAME_WIDTH)),
+            int(self.cap.get(cv2.CAP_PROP_FRAME_HEIGHT)),
+        )
         fps = self.cap.get(cv2.CAP_PROP_FPS)
         text = f"{self.path}: {w}×{h}" + (f" {self.cfg.usb_format}" if self.is_device else "")
-        text += (f" @ {fps:.0f} fps" if fps and fps > 0 else "") + f" → {self.out_size[0]}×{self.out_size[1]}"
+        text += (
+            f" @ {fps:.0f} fps" if fps and fps > 0 else ""
+        ) + f" → {self.out_size[0]}×{self.out_size[1]}"
         if self.ctl is not None and not self.ctl.available:
-            text += ", camera controls not available (install v4l-utils: sudo apt install v4l-utils)"
+            text += (
+                ", camera controls not available (install v4l-utils: sudo apt install v4l-utils)"
+            )
         elif self.ctl is not None:
-            text += ", fixed focus" if not self.ctl.has("focus_auto") else ", autofocus switched off"
+            text += (
+                ", fixed focus" if not self.ctl.has("focus_auto") else ", autofocus switched off"
+            )
         return text
 
     # ---- frames ----
     def _grab(self) -> None:
         """Reads the camera continuously and keeps only the newest frame."""
-        delay = 0.0 if self.is_device else 1.0 / max(1, self.cfg.fps)  # files: play back in real time
+        # files: play back in real time
+        delay = 0.0 if self.is_device else 1.0 / max(1, self.cfg.fps)
         while not self._stop.is_set():
             ok, frame = self.cap.read()
             if not ok:
@@ -266,9 +299,14 @@ class USBCameraSource(CameraSource):
                 time.sleep(delay)
 
     def read(self) -> np.ndarray | None:
-        """USB camera: the next NEW frame (waits up to 1 s), zoomed and scaled to the working size."""
+        """USB camera: the next NEW frame (waits up to 1 s).
+
+        Zoomed and scaled to the working size.
+        """
         with self._cv:
-            if not self._cv.wait_for(lambda: self._seq > self._taken or self._stop.is_set(), timeout=1.0):
+            if not self._cv.wait_for(
+                lambda: self._seq > self._taken or self._stop.is_set(), timeout=1.0
+            ):
                 return None
             if self._frame is None:
                 return None
@@ -279,8 +317,10 @@ class USBCameraSource(CameraSource):
         return self._output(frame)
 
     def raw(self) -> np.ndarray | None:
-        """The newest frame exactly as the camera delivered it (full size, no correction, no zoom) –
-        for the camera calibration."""
+        """The newest frame exactly as the camera delivered it (full size, no correction, no zoom).
+
+        For the camera calibration.
+        """
         with self._cv:
             return None if self._frame is None else self._frame.copy()
 
@@ -294,7 +334,9 @@ class USBCameraSource(CameraSource):
             frame = frame[y0:y1, x0:x1]
         if (frame.shape[1], frame.shape[0]) != self.out_size:
             shrink = frame.shape[1] > self.out_size[0]
-            frame = cv2.resize(frame, self.out_size, interpolation=cv2.INTER_AREA if shrink else cv2.INTER_LINEAR)
+            frame = cv2.resize(
+                frame, self.out_size, interpolation=cv2.INTER_AREA if shrink else cv2.INTER_LINEAR
+            )
         return frame
 
     def close(self) -> None:
@@ -307,8 +349,11 @@ class USBCameraSource(CameraSource):
 
     # ---- controls for the automatic camera setup ----
     def set_exposure(self, exposure_us: int, gain: float) -> None:
-        """USB camera: manual exposure in 100 µs steps, no automatic frame-rate reduction; gain as a
-        factor of the camera's default gain (approximate – the sensor's gain curve is not known)."""
+        """USB camera: manual exposure in 100 µs steps, no automatic frame-rate reduction.
+
+        Gain as a factor of the camera's default gain (approximate – the sensor's gain curve is not
+        known).
+        """
         if self.ctl is None or not self.ctl.available:
             return
         self.ctl.set("auto_exposure", MANUAL_EXPOSURE)
@@ -316,7 +361,9 @@ class USBCameraSource(CameraSource):
         units = self.ctl.set("exposure", max(1, round(exposure_us / EXPOSURE_UNIT_US)))
         g = self.ctl.control("gain")
         if g is not None:
-            self.ctl.set("gain", round((g.default or (g.minimum + g.maximum) // 4) * max(gain, 0.0)))
+            self.ctl.set(
+                "gain", round((g.default or (g.minimum + g.maximum) // 4) * max(gain, 0.0))
+            )
         self.exposure = (int(units or 0) * EXPOSURE_UNIT_US, float(gain))
 
     def set_crop(self, crop: Sequence[float]) -> None:

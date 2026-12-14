@@ -4,9 +4,9 @@ Several images of the same part are taken while it passes the camera. Random fal
 (dust, a reflection, sensor noise) affect only single images and are outvoted. To save time
 on the Pi, a CLEARLY good first image (every method far inside its tolerance) is final.
 
-With a stop-and-go belt (trigger mode ``still``) the shots show the resting part – they differ
-only by sensor noise, lamp flicker and compression artefacts. A vote gains nothing there; instead
-the shots are averaged into ONE image with less noise (``merge_still``), for teach-in and inspection.
+With a stop-and-go belt (trigger mode ``still``) the shots show the resting part – they differ only
+by sensor noise, lamp flicker and compression artefacts. A vote gains nothing there; instead the
+shots are averaged into ONE image with less noise (``merge_still``), for teach-in and inspection.
 """
 
 from __future__ import annotations
@@ -20,8 +20,10 @@ from .model import InspectionResult, QCModel
 
 
 def resting(positions: Sequence[tuple[float, float]], tolerance: float) -> int:
-    """How many of the first shots show the part at the place of the first one (within ``tolerance``,
-    a fraction of the image size)."""
+    """How many of the first shots show the part at the place of the first one.
+
+    ``tolerance`` is a fraction of the image size.
+    """
     p = np.asarray(positions, np.float64)
     if len(p) == 0:
         return 0
@@ -32,10 +34,12 @@ def resting(positions: Sequence[tuple[float, float]], tolerance: float) -> int:
 def merge_still(
     shots: list[np.ndarray], positions: Sequence[tuple[float, float]], tolerance: float
 ) -> list[np.ndarray]:
-    """Shots of a resting part → one averaged image (noise ÷ √n). ``positions`` = part centre in
-    every shot as a fraction of the image size. Only the shots up to the first movement are averaged
-    (the part may start moving again); if the part moved already in the second shot the shots are
-    returned unchanged (they are then voted on as usual)."""
+    """Shots of a resting part → one averaged image (noise ÷ √n).
+
+    ``positions`` = part centre in every shot as a fraction of the image size. Only the shots up to
+    the first movement are averaged (the part may start moving again); if the part moved already in
+    the second shot the shots are returned unchanged (they are then voted on as usual).
+    """
     if len(shots) < 2 or len(positions) != len(shots):
         return shots
     n = resting(positions, tolerance)
@@ -50,7 +54,8 @@ def assess(res: InspectionResult, levels: dict[str, float], low: float, high: fl
 
     margin = the highest method score relative to the level at which that method decides
     (1.0 = exactly at the limit). Inside [``low``, ``high``) the part is marked unsure: it is still
-    rated OK or NOK, but it lies so close to the limit that a second look is worthwhile."""
+    rated OK or NOK, but it lies so close to the limit that a second look is worthwhile.
+    """
     if res.status not in ("OK", "NOK"):
         res.unsure, res.margin, res.reason = False, 0.0, "no complete part in the picture"
         return
@@ -60,7 +65,8 @@ def assess(res: InspectionResult, levels: dict[str, float], low: float, high: fl
     if res.status == "NOK":
         res.reason = "; ".join(dict.fromkeys(d.label for d in res.defects)) or "deviation"
     elif top is not None and res.unsure:
-        res.reason = f"close to the limit: {METHOD_LABELS.get(top.method, top.method)} {res.margin * 100:.0f} %"
+        method = METHOD_LABELS.get(top.method, top.method)
+        res.reason = f"close to the limit: {method} {res.margin * 100:.0f} %"
     else:
         res.reason = ""
 
@@ -86,10 +92,15 @@ def vote(results: list[InspectionResult], tie_is_nok: bool = True) -> Inspection
 def inspect_part(
     model: QCModel, shots: list[np.ndarray], confirm_margin: float = 0.5, tie_is_nok: bool = True
 ) -> tuple[InspectionResult, int]:
-    """→ (result, index of the shot it shows). The other shots are only evaluated when the first
-    one is not clearly good (every method score below ``confirm_margin``)."""
+    """→ (result, index of the shot it shows).
+
+    The other shots are only evaluated when the first one is not clearly good (every method score
+    below ``confirm_margin``).
+    """
     first = model.inspect(shots[0])
     clear = first.ok and all(r.score < confirm_margin for r in first.method_results)
-    results = [first] if clear or len(shots) == 1 else [first, *(model.inspect(s) for s in shots[1:])]
+    results = (
+        [first] if clear or len(shots) == 1 else [first, *(model.inspect(s) for s in shots[1:])]
+    )
     res = vote(results, tie_is_nok)
     return res, next(i for i, r in enumerate(results) if r is res)

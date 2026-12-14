@@ -13,7 +13,6 @@ applies a change to the active or a stored model.
 from __future__ import annotations
 
 import json
-import os
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -103,12 +102,15 @@ def apply_values(model: QCModel, values: dict[str, Any]) -> tuple[bool, list[str
 
 
 def _validated(model: QCModel, name: str, raw: Any) -> tuple[Any, str, bool]:
-    """One tuning value, checked → (value, config section, retrain needed?); ValueError if invalid."""
+    """One tuning value, checked → (value, config section, retrain needed?).
+
+    ValueError if invalid.
+    """
     if name == "work_width":
         if _number(name, raw, int) != model.loc_cfg.work_width:
             raise ValueError(
-                "Working resolution cannot be changed on an existing model. "
-                "Teach this part again after selecting the new working resolution."
+                "Working resolution cannot be changed on an existing model. Teach this part again "
+                "after selecting the new working resolution."
             )
         return model.loc_cfg.work_width, "localization", False
     if name == "detection_blur":
@@ -121,7 +123,9 @@ def _validated(model: QCModel, name: str, raw: Any) -> tuple[Any, str, bool]:
         if str(raw) not in allowed:
             raise ValueError(f"{name} = {raw!r} – allowed: {', '.join(allowed)}")
         if retrain and str(raw) != getattr(model.method_cfg, name) and model.n_samples < 3:
-            raise ValueError("The model has fewer than 3 references; it cannot be retrained safely.")
+            raise ValueError(
+                "The model has fewer than 3 references; it cannot be retrained safely."
+            )
         return str(raw), section, retrain
     if name in NUMERIC:
         _, low, high, kind = NUMERIC[name]
@@ -140,13 +144,28 @@ def _number(name: str, raw: Any, kind: type[int] | type[float]) -> int | float:
 
 
 def retrain(model: QCModel) -> QCModel:
-    """Next version of ``model``, trained from its stored good references with its current settings."""
+    """Next version of ``model``.
+
+    Trained from its stored good references with its current settings.
+    """
     refs = model.reference_frames()
     if len(refs) < 3:
-        raise ValueError("The model has fewer than 3 stored references; it cannot be retrained safely.")
-    new = QCModel.train(model.name, refs, model.loc_cfg, model.method_cfg, model.mm_per_px, accepted=model.accepted)
-    new.created, new.sensitivity, new.camera_profile = model.created, dict(model.sensitivity), model.camera_profile
-    new.calibration, new.rules, new.history = model.calibration, list(model.rules), list(model.history)
+        raise ValueError(
+            "The model has fewer than 3 stored references; it cannot be retrained safely."
+        )
+    new = QCModel.train(
+        model.name, refs, model.loc_cfg, model.method_cfg, model.mm_per_px, accepted=model.accepted
+    )
+    new.created, new.sensitivity, new.camera_profile = (
+        model.created,
+        dict(model.sensitivity),
+        model.camera_profile,
+    )
+    new.calibration, new.rules, new.history = (
+        model.calibration,
+        list(model.rules),
+        list(model.history),
+    )
     new.version = model.version + 1
     return new
 
@@ -161,7 +180,9 @@ def read_experiments(folder: Path, slug: str) -> list[dict[str, Any]]:
     return rows if isinstance(rows, list) else []
 
 
-def add_experiment(folder: Path, model: QCModel, note: str, results: dict[str, Any]) -> list[dict[str, Any]]:
+def add_experiment(
+    folder: Path, model: QCModel, note: str, results: dict[str, Any]
+) -> list[dict[str, Any]]:
     """Stores a test run with the model's current settings; returns the updated log."""
     rows = read_experiments(folder, model.slug)
     rows.append(
@@ -178,5 +199,5 @@ def add_experiment(folder: Path, model: QCModel, note: str, results: dict[str, A
     path = folder / f"{model.slug}.json"
     tmp = path.with_name(path.name + ".tmp")
     tmp.write_text(json.dumps(rows, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    os.replace(tmp, path)  # atomic: a crash never leaves half a file
+    tmp.replace(path)  # atomic: a crash never leaves half a file
     return rows

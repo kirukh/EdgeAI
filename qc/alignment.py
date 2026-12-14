@@ -50,7 +50,10 @@ class PartDetection:
 
 @dataclass
 class AlignedPart:
-    """The part brought into the normalised pose of its model (canvas coordinates), ready for the inspection methods."""
+    """The part brought into the normalised pose of its model (canvas coordinates).
+
+    Ready for the inspection methods.
+    """
 
     frame: np.ndarray  # working image (BGR), basis for the visualisation
     bgr: np.ndarray  # aligned part (BGR)
@@ -82,8 +85,12 @@ def resize_to_width(img: np.ndarray, width: int) -> np.ndarray:
 
 def _foreground(blur: np.ndarray, t: float, polarity: str) -> tuple[np.ndarray, list[np.ndarray]]:
     """Binary image of the part's polarity and its outer contours."""
-    binary: np.ndarray = ((blur > t) if polarity == "bright" else (blur <= t)).astype(np.uint8) * 255
-    binary = cv2.morphologyEx(binary, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5)))
+    binary: np.ndarray = ((blur > t) if polarity == "bright" else (blur <= t)).astype(
+        np.uint8
+    ) * 255
+    binary = cv2.morphologyEx(
+        binary, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
+    )
     contours, _ = cv2.findContours(binary, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
     return binary, list(contours)
 
@@ -114,13 +121,18 @@ def _parts_inside(
     return [
         c
         for c in contours
-        if cv2.contourArea(c) >= min_area and _inside(c, blur.shape, m) and _contrast(blur, c) >= min_contrast
+        if cv2.contourArea(c) >= min_area
+        and _inside(c, blur.shape, m)
+        and _contrast(blur, c) >= min_contrast
     ]
 
 
 def detect_part(gray: np.ndarray, cfg: LocalizationConfig) -> PartDetection | None:
-    """Finds the part: the largest object that lies completely inside the image, otherwise the
-    largest object (part entering or leaving the image → ``complete`` is False). Or ``None``."""
+    """Finds the part.
+
+    The largest object that lies completely inside the image, otherwise the largest object (part
+    entering or leaving the image → ``complete`` is False). Or ``None``.
+    """
     k = cfg.detection_blur  # validated by the configuration: 0 (off) or an odd kernel size
     blur = cv2.GaussianBlur(gray, (k, k), 0) if k else gray
     t, _ = cv2.threshold(blur, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
@@ -132,13 +144,18 @@ def detect_part(gray: np.ndarray, cfg: LocalizationConfig) -> PartDetection | No
         # border rule below take the belt for the part). Otherwise – part entering or leaving –
         # the background is what touches the image border.
         candidates = {p: _foreground(blur, t, p) for p in ("bright", "dark")}
-        found = {p: _parts_inside(blur, c[1], m, min_area, cfg.min_part_contrast) for p, c in candidates.items()}
+        found = {
+            p: _parts_inside(blur, c[1], m, min_area, cfg.min_part_contrast)
+            for p, c in candidates.items()
+        }
         size = {p: max((cv2.contourArea(c) for c in found[p]), default=0.0) for p in found}
         polarity = max(size, key=lambda p: size[p])
         if not found[polarity]:
             h, w = gray.shape
             b = max(2, int(0.04 * min(h, w)))
-            border = np.concatenate([blur[:b].ravel(), blur[-b:].ravel(), blur[:, :b].ravel(), blur[:, -b:].ravel()])
+            border = np.concatenate(
+                [blur[:b].ravel(), blur[-b:].ravel(), blur[:, :b].ravel(), blur[:, -b:].ravel()]
+            )
             polarity = "dark" if np.median(border) > t else "bright"
         binary, contours = candidates[polarity]
         parts = found[polarity]
@@ -162,7 +179,11 @@ def detect_part(gray: np.ndarray, cfg: LocalizationConfig) -> PartDetection | No
     part_mask = cv2.bitwise_and(binary, filled)
 
     mom = cv2.moments(contour)
-    centroid = (mom["m10"] / mom["m00"], mom["m01"] / mom["m00"]) if mom["m00"] else (x + bw / 2, y + bh / 2)
+    centroid = (
+        (mom["m10"] / mom["m00"], mom["m01"] / mom["m00"])
+        if mom["m00"]
+        else (x + bw / 2, y + bh / 2)
+    )
 
     return PartDetection(
         contour=contour,
@@ -249,8 +270,10 @@ def _normalize(gray: np.ndarray, bg: float, part: float) -> np.ndarray:
 
 
 def _masked_median(gray: np.ndarray, mask: np.ndarray) -> float | None:
-    """Median of a uint8 image inside a mask via a 256-bin histogram – same result as
-    np.median (to ½ grey level) but several times faster on a Raspberry Pi."""
+    """Median of a uint8 image inside a mask via a 256-bin histogram.
+
+    Same result as np.median (to ½ grey level) but several times faster on a Raspberry Pi.
+    """
     if gray.dtype != np.uint8:
         vals = gray[mask > 0]
         return float(np.median(vals)) if vals.size else None
@@ -265,7 +288,10 @@ def _masked_median(gray: np.ndarray, mask: np.ndarray) -> float | None:
 
 
 def levels(gray: np.ndarray, det: PartDetection) -> tuple[float, float]:
-    """(part, background) brightness – medians inside the part and outside it, for the photometric normalisation."""
+    """(part, background) brightness.
+
+    Medians inside the part and outside it, for the photometric normalisation.
+    """
     k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))
     inner = cv2.erode(det.part_mask, k)
     outer = cv2.dilate(det.filled_mask, k, iterations=2)
@@ -279,8 +305,11 @@ def levels(gray: np.ndarray, det: PartDetection) -> tuple[float, float]:
 
 
 def _masked_blur(img: np.ndarray, mask: np.ndarray, sigma: float, fallback: float) -> np.ndarray:
-    """Smoothed brightness of ``img`` inside ``mask``, filled in where the mask is empty (normalised
-    convolution, computed on a 4× smaller image – illumination changes slowly)."""
+    """Smoothed brightness of ``img`` inside ``mask``.
+
+    Filled in where the mask is empty (normalised convolution, computed on a 4× smaller image –
+    illumination changes slowly).
+    """
     h, w = img.shape
     f = 4
     small = (max(1, w // f), max(1, h // f))
@@ -301,8 +330,9 @@ def normalized_image(
     ``local``: part and background brightness are estimated per place (smoothed over a sixth of the
     part size). With a brightness gradient over the part a single global level puts the 50 % edge
     at different places on the dark and on the bright side – simulated with 30 % more light on one
-    side, the hole position scattered by 0.16 px over 24 placements, without the gradient by 0.01 px.
-    Defects are far smaller than the smoothing and stay visible."""
+    side, the hole position scattered by 0.16 px over 24 placements, without the gradient by
+    0.01 px. Defects are far smaller than the smoothing and stay visible.
+    """
     if not local:
         return _normalize(gray, bg_level, part_level)
     k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))
@@ -312,9 +342,12 @@ def normalized_image(
     outside = cv2.bitwise_not(cv2.dilate(det.filled_mask, k, iterations=2))
     _, _, w, h = cv2.boundingRect(det.contour)
     sigma = max(8.0, max(w, h) / 6.0)
-    # robust: scratches, stains or reflections must not pull the local level (clipped to ±25 % of the contrast)
+    # robust: scratches, stains or reflections must not pull the local level (clipped to ±25 % of
+    # the contrast)
     span = 0.25 * abs(part_level - bg_level)
-    part = _masked_blur(np.clip(gray, part_level - span, part_level + span), inner, sigma, part_level)
+    part = _masked_blur(
+        np.clip(gray, part_level - span, part_level + span), inner, sigma, part_level
+    )
     bg = _masked_blur(np.clip(gray, bg_level - span, bg_level + span), outside, sigma, bg_level)
     denom = part - bg
     sign = np.where(denom >= 0, 1.0, -1.0).astype(np.float32)
@@ -331,11 +364,16 @@ def _render_norm(
     bg_level: float,
     norm_work: np.ndarray | None = None,
 ) -> np.ndarray:
-    """Normalised part on the canvas: the warped ``norm_work`` (local levels), or – global levels –
-    the warped grey image normalised with ``part_level`` / ``bg_level``."""
+    """Normalised part on the canvas.
+
+    The warped ``norm_work`` (local levels), or – global levels – the warped grey image normalised
+    with ``part_level`` / ``bg_level``.
+    """
     if norm_work is not None:
         return _warp(norm_work, to_canvas, canvas, border_value=0.0)
-    return _normalize(_warp(gray, to_canvas, canvas, border_value=int(bg_level)), bg_level, part_level)
+    return _normalize(
+        _warp(gray, to_canvas, canvas, border_value=int(bg_level)), bg_level, part_level
+    )
 
 
 def render(
@@ -349,7 +387,9 @@ def render(
     norm_work: np.ndarray | None = None,
 ) -> AlignedPart:
     """Warps the part onto the canvas and normalises it (background 0, part 1) → ``AlignedPart``.
-    ``norm_work``: the normalised working image (``normalized_image``); None = global levels."""
+
+    ``norm_work``: the normalised working image (``normalized_image``); None = global levels.
+    """
     gray_c = _warp(gray, to_canvas, canvas, border_value=int(bg_level))
     bgr_c = _warp(frame, to_canvas, canvas, border_value=(int(bg_level),) * 3)
     filled_c = _warp(det.filled_mask, to_canvas, canvas, nearest=True)
@@ -372,25 +412,37 @@ def render(
 
 
 def _search_patch(norm: np.ndarray, size: int = 96) -> np.ndarray:
-    """Downscaled image on a square canvas; the canvas centre (= part centroid) maps
-    exactly onto the patch centre, so rotations about the patch centre are exact."""
+    """Downscaled image on a square canvas.
+
+    The canvas centre (= part centroid) maps exactly onto the patch centre, so rotations about the
+    patch centre are exact.
+    """
     h, w = norm.shape
     s = size / max(h, w)
     side = int(math.ceil(math.hypot(w, h) * s)) + 2
-    src = cv2.GaussianBlur(np.clip(norm, 0, 1).astype(np.float32), (0, 0), max(0.5, 0.5 / s))  # anti-aliasing
-    m = np.array([[s, 0, side / 2.0 - s * w / 2.0], [0, s, side / 2.0 - s * h / 2.0]], dtype=np.float64)
+    # anti-aliasing
+    src = cv2.GaussianBlur(np.clip(norm, 0, 1).astype(np.float32), (0, 0), max(0.5, 0.5 / s))
+    m = np.array(
+        [[s, 0, side / 2.0 - s * w / 2.0], [0, s, side / 2.0 - s * h / 2.0]], dtype=np.float64
+    )
     return cv2.warpAffine(src, m, (side, side), flags=cv2.INTER_LINEAR)
 
 
 def ncc(a: np.ndarray, b: np.ndarray) -> float:
-    """Normalised cross-correlation of two images of the same size (1 = identical up to brightness and contrast)."""
+    """Normalised cross-correlation of two images of the same size.
+
+    1 = identical up to brightness and contrast.
+    """
     a = a.ravel() - a.mean()
     b = b.ravel() - b.mean()
     return float(a @ b / (np.linalg.norm(a) * np.linalg.norm(b) + 1e-9))
 
 
 def _inner_region(reference_norm: np.ndarray) -> np.ndarray:
-    """Interior of the reference part (outline filled, slightly eroded) – where the hole pattern is."""
+    """Interior of the reference part (outline filled, slightly eroded).
+
+    Where the hole pattern is.
+    """
     binary = (reference_norm > 0.5).astype(np.uint8) * 255
     contours, _ = cv2.findContours(binary, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
     filled = np.zeros_like(binary)
@@ -401,7 +453,9 @@ def _inner_region(reference_norm: np.ndarray) -> np.ndarray:
 
 def _rotate_canvas_image(img: np.ndarray, angle: float, mirror: bool) -> np.ndarray:
     h, w = img.shape[:2]
-    return cv2.warpAffine(img, _canvas_rotation((w, h), angle, mirror)[:2], (w, h), flags=cv2.INTER_LINEAR)
+    return cv2.warpAffine(
+        img, _canvas_rotation((w, h), angle, mirror)[:2], (w, h), flags=cv2.INTER_LINEAR
+    )
 
 
 _REF_CACHE: dict[tuple[int, str], tuple[np.ndarray, object]] = {}
@@ -409,9 +463,11 @@ _T = TypeVar("_T")
 
 
 def _ref_cached(reference: np.ndarray, key: str, build: Callable[[], _T]) -> _T:
-    """Per-reference precomputation (the reference image is fixed per model): computed once,
-    reused for every inspected part. Keyed by object identity; the array itself is kept in
-    the entry so its id cannot be reused while cached."""
+    """Per-reference precomputation (the reference image is fixed per model).
+
+    Computed once, reused for every inspected part. Keyed by object identity; the array itself is
+    kept in the entry so its id cannot be reused while cached.
+    """
     k = (id(reference), key)
     hit = _REF_CACHE.get(k)
     if hit is not None and hit[0] is reference:
@@ -423,12 +479,17 @@ def _ref_cached(reference: np.ndarray, key: str, build: Callable[[], _T]) -> _T:
     return val
 
 
-def _rotation_bank(reference_norm: np.ndarray, patch: int = 72) -> tuple[tuple[int, ...], np.ndarray]:
-    """The small reference patch rotated by −0…−359° (1° steps), each row zero-mean and unit-length.
+def _rotation_bank(
+    reference_norm: np.ndarray, patch: int = 72
+) -> tuple[tuple[int, ...], np.ndarray]:
+    """The small reference patch rotated by −0…−359° (1° steps).
+
+    Each row zero-mean and unit-length.
 
     ncc(rotate(img, a), ref) == ncc(img, rotate(ref, −a)) – the content fits into the square patch
     in every rotation – so the whole 360° search becomes ONE matrix–vector product instead of
-    360 image rotations (a few ms instead of ~250 ms on a Raspberry Pi 3)."""
+    360 image rotations (a few ms instead of ~250 ms on a Raspberry Pi 3).
+    """
     ref = _search_patch(reference_norm, patch)
     side = ref.shape[0]
     c = (side / 2.0, side / 2.0)
@@ -443,7 +504,11 @@ def _rotation_bank(reference_norm: np.ndarray, patch: int = 72) -> tuple[tuple[i
 
 
 def find_rotation(
-    norm: np.ndarray, reference_norm: np.ndarray, allow_mirror: bool = False, step: float = 4.0, mode: str = "full"
+    norm: np.ndarray,
+    reference_norm: np.ndarray,
+    allow_mirror: bool = False,
+    step: float = 4.0,
+    mode: str = "full",
 ) -> tuple[float, bool, float]:
     """Angle (and mirroring) at which the part best matches the reference.
 
@@ -475,14 +540,19 @@ def find_rotation(
             win = np.lib.stride_tricks.sliding_window_view(ext, 2 * w + 1).max(axis=1)
             idx = np.flatnonzero(scores >= win)  # local maxima (circular)
         else:  # "flip": only around 0° and 180°
-            idx = [int(max(range(-w, w + 1), key=lambda d: scores[(base + d) % 360]) + base) % 360 for base in (0, 180)]
+            idx = [
+                int(max(range(-w, w + 1), key=lambda d: scores[(base + d) % 360]) + base) % 360
+                for base in (0, 180)
+            ]
         candidates += [(float(scores[i]), float(i), mirror) for i in idx]
     best_coarse = max(sc for sc, _, _ in candidates)
     candidates = sorted([cd for cd in candidates if cd[0] >= best_coarse - 0.15], reverse=True)[:8]
 
     region = _ref_cached(reference_norm, "region", lambda: _inner_region(reference_norm))
     ref_full = _ref_cached(reference_norm, "clip", lambda: np.clip(reference_norm, 0, 1))
-    ref_vals = _ref_cached(reference_norm, "clip_region", lambda: ref_full[region] if region.any() else ref_full)
+    ref_vals = _ref_cached(
+        reference_norm, "clip_region", lambda: ref_full[region] if region.any() else ref_full
+    )
     norm_c = np.clip(norm, 0, 1)
     best: tuple[float, bool, float] | None = None
     for _, a, mirror in candidates:
@@ -506,7 +576,9 @@ def align_part(
     if canvas is None:
         canvas = default_canvas(det, cfg.canvas_margin_ratio)
     part_level, bg_level = levels(gray, det)
-    nw = normalized_image(gray, det, part_level, bg_level, True) if cfg.shading_correction else None
+    nw = (
+        normalized_image(gray, det, part_level, bg_level, True) if cfg.shading_correction else None
+    )
 
     to_canvas = _coarse_matrix(det, canvas)
     if reference_norm is None:
@@ -528,9 +600,23 @@ def align_part(
         norm = _render_norm(gray, to_canvas, canvas, part_level, bg_level, nw)
 
     if cfg.use_ecc_refine:
-        datum = _ref_cached(reference_norm, f"datum_{cfg.ecc_datum}", lambda: _use_outline_datum(cfg, reference_norm))
+        datum = _ref_cached(
+            reference_norm,
+            f"datum_{cfg.ecc_datum}",
+            lambda: _use_outline_datum(cfg, reference_norm),
+        )
         refined = _ecc_refine(
-            frame, gray, det, norm, to_canvas, canvas, reference_norm, part_level, bg_level, datum, nw
+            frame,
+            gray,
+            det,
+            norm,
+            to_canvas,
+            canvas,
+            reference_norm,
+            part_level,
+            bg_level,
+            datum,
+            nw,
         )
         if refined is not None:
             return refined
@@ -538,8 +624,11 @@ def align_part(
 
 
 def _use_outline_datum(cfg: LocalizationConfig, reference_norm: np.ndarray) -> bool:
-    """Align on the outer contour only (datum edges) – except for round outlines,
-    which carry no rotation information; then the holes must be used as well."""
+    """Align on the outer contour only (datum edges).
+
+    Except for round outlines, which carry no rotation information; then the holes must be used as
+    well.
+    """
     if cfg.ecc_datum == "outline":
         return True
     if cfg.ecc_datum == "all":
@@ -582,7 +671,9 @@ def _ecc_refine(
                 cv2.drawContours(binary, [max(contours, key=cv2.contourArea)], -1, 1, cv2.FILLED)
         interior = cv2.erode(binary, np.ones((5, 5), np.uint8)) > 0
         out = np.where(
-            interior, 1.0, img if not outline_datum else np.where(binary > 0, np.maximum(img, 0.5 * binary), img)
+            interior,
+            1.0,
+            img if not outline_datum else np.where(binary > 0, np.maximum(img, 0.5 * binary), img),
         )
         return cv2.GaussianBlur(out.astype(np.float32), (0, 0), 1.0)
 
@@ -592,7 +683,8 @@ def _ecc_refine(
     def half(x: np.ndarray) -> np.ndarray:
         return cv2.resize(x, (x.shape[1] // 2, x.shape[0] // 2), interpolation=cv2.INTER_AREA)
 
-    tmpl_half = _ref_cached(ref, f"ecc_tmpl_{outline_datum}", lambda: half(shape(ref)))  # fixed per model
+    # fixed per model
+    tmpl_half = _ref_cached(ref, f"ecc_tmpl_{outline_datum}", lambda: half(shape(ref)))
     img = shape(norm)
     warp = np.eye(2, 3, dtype=np.float32)
     try:
@@ -618,4 +710,6 @@ def _ecc_refine(
     w3 = np.vstack([warp.astype(np.float64), [0, 0, 1]])
     # ECC: aligned(W·x) ≈ ref(x)  →  canvas→original = inv(to_canvas) · W
     to_orig = np.linalg.inv(to_canvas) @ w3
-    return render(frame, gray, det, np.linalg.inv(to_orig), canvas, part_level, bg_level, norm_work)
+    return render(
+        frame, gray, det, np.linalg.inv(to_orig), canvas, part_level, bg_level, norm_work
+    )

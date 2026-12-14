@@ -39,7 +39,10 @@ class _Attempts:
 
 @dataclass
 class SetupAuth:
-    """Setup PIN sessions, brute-force protection per client and the request checks (CSRF header, network token)."""
+    """Setup PIN sessions.
+
+    Brute-force protection per client and the request checks (CSRF header, network token).
+    """
 
     ui: UIConfig
     network_token: str = field(default_factory=lambda: os.environ.get("QC_TOKEN", ""))
@@ -58,7 +61,9 @@ class SetupAuth:
             return None
         if request.headers.get(CLIENT_HEADER) != "1":
             return "Missing X-QC-Client header (cross-site request?)."
-        if self.network_token and not hmac.compare_digest(request.headers.get("X-QC-Token", ""), self.network_token):
+        if self.network_token and not hmac.compare_digest(
+            request.headers.get("X-QC-Token", ""), self.network_token
+        ):
             return "Invalid network token."
         return None
 
@@ -89,14 +94,21 @@ class SetupAuth:
         return False
 
     def unlock(self, pin: str, client: str) -> tuple[str | None, str, int]:
-        """→ (session token or None, error text, HTTP status). Wrong PINs are counted per client."""
+        """→ (session token or None, error text, HTTP status).
+
+        Wrong PINs are counted per client.
+        """
         if not self.pin_required:
             return "", "", 200
         now = time.time()
         with self._guard:
             att = self._attempts.setdefault(client, _Attempts())
             if now < att.blocked_until:
-                return None, f"Too many wrong PINs – wait {int(att.blocked_until - now) + 1} s.", 429
+                return (
+                    None,
+                    f"Too many wrong PINs – wait {int(att.blocked_until - now) + 1} s.",
+                    429,
+                )
             if not hmac.compare_digest(pin.encode(), self.ui.setup_pin.encode()):
                 att.failed += 1
                 if att.failed >= MAX_FAILED:

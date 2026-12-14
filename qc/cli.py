@@ -39,9 +39,13 @@ def _setup_logging(cfg: AppConfig) -> Path:
     log_dir.mkdir(parents=True, exist_ok=True)
     log = logging.getLogger("qc")
     log.setLevel(logging.INFO)
-    log.propagate = False  # a library may configure the root logger – otherwise every line appears twice
+    log.propagate = (
+        False  # a library may configure the root logger – otherwise every line appears twice
+    )
     if not log.handlers:
-        fh = RotatingFileHandler(log_dir / "qc.log", maxBytes=1_000_000, backupCount=3, encoding="utf-8")
+        fh = RotatingFileHandler(
+            log_dir / "qc.log", maxBytes=1_000_000, backupCount=3, encoding="utf-8"
+        )
         fh.setFormatter(logging.Formatter("%(asctime)s %(levelname)-7s %(message)s"))
         log.addHandler(fh)
         ch = logging.StreamHandler()
@@ -51,7 +55,7 @@ def _setup_logging(cfg: AppConfig) -> Path:
 
 
 def _serve(app: Flask, host: str, port: int) -> None:
-    """waitress (production WSGI server, if installed) – otherwise Flask's built-in server."""
+    """Waitress (production WSGI server, if installed) – otherwise Flask's built-in server."""
     try:
         from waitress import serve
     except ImportError:
@@ -87,7 +91,10 @@ def cmd_web(args: argparse.Namespace) -> None:
 
     cfg = _cfg(args)
     found = Path(args.config).exists()
-    print(f"Configuration: {Path(args.config).resolve()}" + ("" if found else "  (not found – default settings)"))
+    print(
+        f"Configuration: {Path(args.config).resolve()}"
+        + ("" if found else "  (not found – default settings)")
+    )
     if args.part_type:
         cfg.camera.sim_part_type = args.part_type
     if args.any_angle:
@@ -96,12 +103,18 @@ def cmd_web(args: argparse.Namespace) -> None:
     try:
         camera = open_camera(cfg.camera)
     except (RuntimeError, ImportError) as e:
-        hint = "  USB camera: is it plugged in? Which device is it – v4l2-ctl --list-devices – camera.source"
-        hint += ' in config.json, e.g. "usb:0".  Pi camera: rpicam-hello --list-cameras.'
-        raise SystemExit(f"Camera {cfg.camera.source!r} could not be opened: {e}\n{hint}") from None
+        hint = (
+            "  USB camera: is it plugged in? Which device is it – v4l2-ctl --list-devices – "
+            'camera.source in config.json, e.g. "usb:0".  Pi camera: rpicam-hello --list-cameras.'
+        )
+        raise SystemExit(
+            f"Camera {cfg.camera.source!r} could not be opened: {e}\n{hint}"
+        ) from None
     system = QCSystem(cfg, camera)
     system.start()
-    print(f"Web UI: http://{args.host}:{args.port}/  (camera: {system.camera.name}, log: {log_file})")
+    print(
+        f"Web UI: http://{args.host}:{args.port}/  (camera: {system.camera.name}, log: {log_file})"
+    )
     try:
         _serve(create_app(system), args.host, args.port)
     finally:
@@ -162,12 +175,18 @@ def cmd_archive(args: argparse.Namespace) -> int:
             print(f"{a['file']:50s} {a['size_bytes'] / 1024:8.0f} KB  {parts}")
         return 0
     try:
-        info = qa.create_archive(cfg.storage.results_dir, cfg.storage.archive_dir, args.name or "batch")
-    except qa.ArchiveError as e:  # e.g. "There are no results to archive." – a message, not a crash
+        info = qa.create_archive(
+            cfg.storage.results_dir, cfg.storage.archive_dir, args.name or "batch"
+        )
+    # e.g. "There are no results to archive." – a message, not a crash
+    except qa.ArchiveError as e:
         print(e, file=sys.stderr)
         return 1
     s = info["summary"]
-    print(f"Archived: {Path(cfg.storage.archive_dir) / info['file']}  ({s['inspected']} parts, {s['nok']} NOK)")
+    print(
+        f"Archived: {Path(cfg.storage.archive_dir) / info['file']}  ({s['inspected']} parts, "
+        f"{s['nok']} NOK)"
+    )
     print("Results folder cleared.")
     return 0
 
@@ -187,12 +206,22 @@ def cmd_benchmark(args: argparse.Namespace) -> None:
     else:
         rng = np.random.default_rng(0)
         size = (cfg.camera.width, cfg.camera.height)
-        frames = [S.compose(S.make_part("A", None, rng), S.random_pose(rng), "front", size, rng=rng) for _ in range(15)]
+        frames = [
+            S.compose(S.make_part("A", None, rng), S.random_pose(rng), "front", size, rng=rng)
+            for _ in range(15)
+        ]
         t0 = time.perf_counter()
         model = QCModel.train("benchmark", frames, cfg.localization, cfg.method)
-        print(f"Training (15 images {size[0]}×{size[1]}): {(time.perf_counter() - t0) * 1000:.0f} ms")
+        print(
+            f"Training (15 images {size[0]}×{size[1]}): {(time.perf_counter() - t0) * 1000:.0f} ms"
+        )
     frames = (frames * (args.n // max(1, len(frames)) + 1))[: args.n]
-    t: dict[str, list[float]] = {"detect": [], "align (rotation search + ECC)": [], "visualise": [], "total": []}
+    t: dict[str, list[float]] = {
+        "detect": [],
+        "align (rotation search + ECC)": [],
+        "visualise": [],
+        "total": [],
+    }
     for f in frames:
         t_start = time.perf_counter()
         work, det = _prepare(f, model.loc_cfg)
@@ -215,8 +244,8 @@ def cmd_benchmark(args: argparse.Namespace) -> None:
         t["visualise"].append(t4 - t3)
         t["total"].append(t4 - t_start)
     print(
-        f"\n{len(frames)} inspections, input {frames[0].shape[1]}×{frames[0].shape[0]}, "
-        f"working width {model.loc_cfg.work_width} px, rotation search '{model.loc_cfg.rotation_search}':"
+        f"\n{len(frames)} inspections, input {frames[0].shape[1]}×{frames[0].shape[0]}, working "
+        f"width {model.loc_cfg.work_width} px, rotation search '{model.loc_cfg.rotation_search}':"
     )
     for k, v in t.items():
         if v:
@@ -225,9 +254,13 @@ def cmd_benchmark(args: argparse.Namespace) -> None:
     shots = max(3, cfg.inspection.shots_per_part)
     print(
         f"\n→ about {60 / tot:.0f} parts/minute for clearly good parts (1st image is final), "
-        f"{60 / (tot * shots):.0f}/minute if every part needs all {shots} images (plus camera/trigger time)."
+        f"{60 / (tot * shots):.0f}/minute if every part needs all {shots} images (plus "
+        "camera/trigger time)."
     )
-    print("Faster: smaller localization.work_width, rotation_search 'flip'/'off' for guided parts, fewer methods.")
+    print(
+        "Faster: smaller localization.work_width, rotation_search 'flip'/'off' for guided parts, "
+        "fewer methods."
+    )
 
 
 def _effects(args: argparse.Namespace) -> CameraEffects:
@@ -300,8 +333,10 @@ def cmd_evaluate(args: argparse.Namespace) -> None:
 
 
 def cmd_lcd_test(args: argparse.Namespace) -> int:
-    """Runs through every state of the LCD with its colour (settings from the lcd section of config.json,
-    also if the display is disabled there)."""
+    """Runs through every state of the LCD with its colour.
+
+    The settings come from the lcd section of config.json, also if the display is disabled there.
+    """
     from .lcd import COLOURS, GroveLCD, address, open_bus
 
     c = AppConfig.load(args.config).lcd
@@ -325,8 +360,8 @@ def cmd_lcd_test(args: argparse.Namespace) -> int:
         print("   display cleared and dark – qc web resets it again when it starts")
     except (OSError, RuntimeError) as e:
         print(
-            f"LCD not reachable: {e}\n   Check the cable (SDA/SCL), I2C switched on (sudo raspi-config → Interface "
-            "Options → I2C) and the addresses:  i2cdetect -y 1",
+            f"LCD not reachable: {e}\n   Check the cable (SDA/SCL), I2C switched on (sudo "
+            "raspi-config → Interface Options → I2C) and the addresses:  i2cdetect -y 1",
             file=sys.stderr,
         )
         return 1
@@ -337,7 +372,9 @@ def cmd_lcd_test(args: argparse.Namespace) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     """Command line entry point (``qc`` / ``python main.py``); returns the exit code."""
-    p = argparse.ArgumentParser(prog="qc", description="AI-assisted quality inspection of metal parts (Raspberry Pi)")
+    p = argparse.ArgumentParser(
+        prog="qc", description="AI-assisted quality inspection of metal parts (Raspberry Pi)"
+    )
     p.add_argument("--config", default="config.json", help="JSON configuration (optional)")
     sub = p.add_subparsers(dest="cmd", required=True)
 
@@ -359,17 +396,29 @@ def main(argv: list[str] | None = None) -> int:
         )
 
     def effect_args(sp: argparse.ArgumentParser) -> None:
-        sp.add_argument("--motion-blur", type=int, default=0, help="horizontal motion blur in px (0 = off)")
-        sp.add_argument("--defocus", type=float, default=0.0, help="Gaussian defocus sigma in px (0 = off)")
-        sp.add_argument("--glare", type=float, default=0.0, help="specular highlight strength (0 = off)")
+        sp.add_argument(
+            "--motion-blur", type=int, default=0, help="horizontal motion blur in px (0 = off)"
+        )
+        sp.add_argument(
+            "--defocus", type=float, default=0.0, help="Gaussian defocus sigma in px (0 = off)"
+        )
+        sp.add_argument(
+            "--glare", type=float, default=0.0, help="specular highlight strength (0 = off)"
+        )
 
     w = sub.add_parser("web", help="start the web UI")
     w.add_argument("--camera", help="sim | pi | usb:0 | folder:<path>")
     w.add_argument("--host", default="0.0.0.0")
     w.add_argument("--port", type=int, default=8000)
     w.add_argument("--lighting", choices=["front", "back"], help="simulator only")
-    w.add_argument("--part-type", choices=["A", "B", "C", "D"], help="simulator only (C = triangle, D = square)")
-    w.add_argument("--any-angle", action="store_true", help="simulator only: parts arrive in any rotation")
+    w.add_argument(
+        "--part-type",
+        choices=["A", "B", "C", "D"],
+        help="simulator only (C = triangle, D = square)",
+    )
+    w.add_argument(
+        "--any-angle", action="store_true", help="simulator only: parts arrive in any rotation"
+    )
     method_args(w)
     w.set_defaults(func=cmd_web)
 
@@ -385,7 +434,9 @@ def main(argv: list[str] | None = None) -> int:
     i.add_argument("images", nargs="+")
     i.set_defaults(func=cmd_inspect)
 
-    a = sub.add_parser("archive", help="zip all results and empty the results folder (batch finished)")
+    a = sub.add_parser(
+        "archive", help="zip all results and empty the results folder (batch finished)"
+    )
     a.add_argument("--name", help="batch name used in the file name")
     a.add_argument("--list", action="store_true", help="only list existing archives")
     a.set_defaults(func=cmd_archive)
@@ -397,7 +448,9 @@ def main(argv: list[str] | None = None) -> int:
     method_args(b)
     b.set_defaults(func=cmd_benchmark)
 
-    lc = sub.add_parser("lcd-test", help="run through all states of the LCD display (texts and colours)")
+    lc = sub.add_parser(
+        "lcd-test", help="run through all states of the LCD display (texts and colours)"
+    )
     lc.set_defaults(func=cmd_lcd_test)
 
     g = sub.add_parser("generate", help="generate a synthetic test dataset")

@@ -16,8 +16,11 @@ from qc.config import AppConfig
 
 
 def pytest_configure(config):
-    """Parallel run (pytest-xdist): one thread per worker – the workers already use all cores, and
-    NumPy/OpenCV threads on top of them make the run three times slower."""
+    """Parallel run (pytest-xdist).
+
+    One thread per worker – the workers already use all cores, and NumPy/OpenCV threads on top of
+    them make the run three times slower.
+    """
     if os.environ.get("PYTEST_XDIST_WORKER"):
         from threadpoolctl import threadpool_limits
 
@@ -26,11 +29,19 @@ def pytest_configure(config):
 
 
 def shots(
-    part_type: str, lighting: str, n: int, rng: np.random.Generator, defect: str | None = None, **pose
+    part_type: str,
+    lighting: str,
+    n: int,
+    rng: np.random.Generator,
+    defect: str | None = None,
+    **pose,
 ) -> list[np.ndarray]:
     """``n`` images of synthetic parts (each a new part in a random pose)."""
     return [
-        S.compose(S.make_part(part_type, defect, rng), S.random_pose(rng, **pose), lighting, rng=rng) for _ in range(n)
+        S.compose(
+            S.make_part(part_type, defect, rng), S.random_pose(rng, **pose), lighting, rng=rng
+        )
+        for _ in range(n)
     ]
 
 
@@ -43,7 +54,12 @@ def wait(cond: Callable[[], bool], timeout: float = 90) -> None:
 
 def make_config(tmp_path) -> AppConfig:
     cfg = AppConfig()
-    cfg.camera.fps, cfg.camera.width, cfg.camera.height, cfg.camera.sim_speed_px = 400, 640, 480, 20
+    cfg.camera.fps, cfg.camera.width, cfg.camera.height, cfg.camera.sim_speed_px = (
+        400,
+        640,
+        480,
+        20,
+    )
     cfg.storage.models_dir = str(tmp_path / "models")
     cfg.storage.results_dir = str(tmp_path / "results")
     cfg.storage.archive_dir = str(tmp_path / "archive")

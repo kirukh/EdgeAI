@@ -1,12 +1,13 @@
 """Continuous improvement in operation: from the operator's decisions to new model versions.
 
-``ModelImprovement`` is the component of ``QCSystem`` for it (the calculations are in learning.py):
+``ModelImprovement`` is the component of ``QCSystem`` for it (the calculations are in
+learning.py):
 
-    "within our tolerance" on a NOK result  → the part waits for the next update (accepted part)
-    confirmed defective part                → test part for the release check of the next update
-    after ``learning.update_after`` parts   → a new version is trained in the background (inspection
-    (or "Update now")                         continues) and only released if the release check passes
-    "Undo last update"                      → swaps back to the previous version (can itself be undone)
+* "within our tolerance" on a NOK result → the part waits for the next update (accepted part).
+* A confirmed defective part → test part for the release check of the next update.
+* After ``learning.update_after`` parts (or "Update now") → a new version is trained in the
+  background while the inspection continues; it is only released if the release check passes.
+* "Undo last update" → swaps back to the previous version (can itself be undone).
 """
 
 from __future__ import annotations
@@ -25,7 +26,10 @@ from .model_store import ModelStore
 
 
 class ModelImprovement:
-    """Continuous improvement: operator decisions → accepted and test parts → background update → release or reject."""
+    """Continuous improvement.
+
+    Operator decisions → accepted and test parts → background update → release or reject.
+    """
 
     def __init__(
         self,
@@ -45,13 +49,16 @@ class ModelImprovement:
     def on_feedback(
         self, model: QCModel | None, entry: dict[str, Any], frame: np.ndarray | None, outcome: str
     ) -> dict[str, Any]:
-        """Accepted parts wait for the next update; confirmed defective parts become test parts
-        for its release check. Called under the lock."""
+        """Accepted parts wait for the next update.
+
+        Confirmed defective parts become test parts for its release check. Called under the lock.
+        """
         lc = self.cfg.learning
         if not lc.enabled or model is None or model.path is None or model.name != entry["model"]:
             return {}
         store = LearningStore(model.path)
-        for kind in (PENDING, KNOWN_BAD):  # the supervisor changed their mind – drop the earlier decision
+        # the supervisor changed their mind – drop the earlier decision
+        for kind in (PENDING, KNOWN_BAD):
             stem = entry.pop(f"{kind}_stem", None)
             if stem:
                 store.remove(kind, [stem])
@@ -92,7 +99,9 @@ class ModelImprovement:
             if model is None or model.path is None:
                 raise ValueError("Model not found.")
             self.running = True
-        threading.Thread(target=self._run, args=(model,), name="qc-model-update", daemon=True).start()
+        threading.Thread(
+            target=self._run, args=(model,), name="qc-model-update", daemon=True
+        ).start()
 
     def _run(self, model: QCModel) -> None:
         """Trains and checks a new version in the background – inspection keeps running."""
@@ -104,28 +113,31 @@ class ModelImprovement:
                 with self.lock:
                     active = self.active_model()
                     if active is not None and active.slug == model.slug:
-                        new.sensitivity = dict(active.sensitivity)  # may have been changed meanwhile
+                        # may have been changed meanwhile
+                        new.sensitivity = dict(active.sensitivity)
                     release(new, store, report)
                     if active is not None and active.slug == model.slug:
                         self.set_model(new)
                 self.log(
                     "ok",
-                    f"Model “{model.name}” updated to version {new.version}: {report.accepted_parts} "
-                    f"accepted part(s) learned, {report.known_bad_still_detected}/{report.known_bad_checked} "
-                    "known defective parts still detected.",
+                    f"Model “{model.name}” updated to version {new.version}: "
+                    f"{report.accepted_parts} accepted part(s) learned, "
+                    f"{report.known_bad_still_detected}/{report.known_bad_checked} known "
+                    "defective parts still detected.",
                 )
                 if report.still_nok:
                     self.log(
                         "warn",
                         f"{len(report.still_nok)} accepted part(s) would still be rated NOK "
-                        f"({'; '.join(report.still_nok[:3])}). Missing, extra and blind holes are always "
-                        "defects; for other deviations lower the sensitivity of that method in the setup area "
-                        "if such parts are acceptable.",
+                        f"({'; '.join(report.still_nok[:3])}). Missing, extra and blind holes are "
+                        "always defects; for other deviations lower the sensitivity of that "
+                        "method in the setup area if such parts are acceptable.",
                     )
             else:
                 self.log(
                     "error",
-                    f"Model update of “{model.name}” rejected – the model is unchanged. " + " ".join(report.reasons),
+                    f"Model update of “{model.name}” rejected – the model is unchanged. "
+                    + " ".join(report.reasons),
                 )
             self.last = report.to_dict()
         except Exception as e:  # a failed update must never stop the inspection
@@ -151,7 +163,10 @@ class ModelImprovement:
     # ------------------------------------------------------------------ accepted parts
     def waiting(self, slug: str) -> list[dict[str, Any]]:
         """Accepted parts waiting for the next update of a model (with their inspection info)."""
-        return [{"name": stem, **info} for stem, _, info in LearningStore(self.models.path(slug)).items(PENDING)]
+        return [
+            {"name": stem, **info}
+            for stem, _, info in LearningStore(self.models.path(slug)).items(PENDING)
+        ]
 
     def discard(self, slug: str, name: str) -> None:
         """A part was accepted by mistake – it is not learned."""
@@ -186,10 +201,23 @@ class ModelImprovement:
         waiting, after = LearningStore(model.path).count(PENDING), self.cfg.learning.update_after
         if waiting:
             when = f"after {after}" if after else "by the setup technician"
-            return [{"level": "info", "text": f"{waiting} accepted part(s) waiting – the model learns them {when}."}]
+            return [
+                {
+                    "level": "info",
+                    "text": f"{waiting} accepted part(s) waiting – the model learns them {when}.",
+                }
+            ]
         return []
 
     def state(self) -> dict[str, Any]:
-        """State for the UI: enabled, update threshold, update running, report of the last update."""
+        """State for the UI.
+
+        Enabled, update threshold, update running, report of the last update.
+        """
         lc = self.cfg.learning
-        return {"enabled": lc.enabled, "update_after": lc.update_after, "running": self.running, "last": self.last}
+        return {
+            "enabled": lc.enabled,
+            "update_after": lc.update_after,
+            "running": self.running,
+            "last": self.last,
+        }

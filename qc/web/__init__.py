@@ -30,13 +30,18 @@ SECURITY_HEADERS = {
     "X-Frame-Options": "DENY",
     "Referrer-Policy": "no-referrer",
     # only own scripts; inline style attributes are used by the UI templates
-    "Content-Security-Policy": "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; "
-    "frame-ancestors 'none'",
+    "Content-Security-Policy": (
+        "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; "
+        "frame-ancestors 'none'"
+    ),
 }
 
 
 def create_app(system: QCSystem) -> Flask:
-    """Flask app with both blueprints, request checks (CSRF, token), security headers and the page."""
+    """Flask app with both blueprints.
+
+    Request checks (CSRF, token), security headers and the page.
+    """
     app = Flask(__name__, static_folder=None)
     auth = SetupAuth(system.cfg.ui)
     app.extensions["qc_system"] = system
@@ -73,6 +78,7 @@ def create_app(system: QCSystem) -> Flask:
 
     @app.get("/static/<path:name>")
     def static_file(name: str) -> ResponseReturnValue:
-        return send_from_directory(STATIC, name, max_age=0)  # revalidate (ETag) – no stale UI after an update
+        # revalidate (ETag) – no stale UI after an update
+        return send_from_directory(STATIC, name, max_age=0)
 
     return app

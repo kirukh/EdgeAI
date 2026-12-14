@@ -24,7 +24,9 @@ def frame(rng: np.random.Generator, defect: str | None = None, part_type: str = 
 @pytest.fixture(scope="module")
 def model() -> QCModel:
     rng = np.random.default_rng(11)
-    return QCModel.train("Milled", [frame(rng) for _ in range(15)], LocalizationConfig(), MethodConfig())
+    return QCModel.train(
+        "Milled", [frame(rng) for _ in range(15)], LocalizationConfig(), MethodConfig()
+    )
 
 
 def test_good_parts_pass_and_edge_defects_are_named(model):
@@ -33,7 +35,8 @@ def test_good_parts_pass_and_edge_defects_are_named(model):
     for defect, kind in KIND.items():
         results = [model.inspect(frame(rng, defect), False) for _ in range(12)]
         found = [r for r in results if not r.ok]
-        # the chamfer is the hardest: a brightness band in a brushed surface, weakest along the brush marks
+        # the chamfer is the hardest: a brightness band in a brushed surface, weakest along the
+        # brush marks
         assert len(found) >= (7 if defect == "chamfer" else 11), defect
         named = sum(any(d.kind == kind for d in r.defects) for r in found)
         assert named >= len(found) - 2, (defect, [[d.kind for d in r.defects] for r in found])
@@ -49,7 +52,9 @@ def test_the_other_methods_miss_these_defects():
 
 def test_edge_text_tells_where_and_how_much(model):
     rng = np.random.default_rng(8)
-    res = next(r for r in (model.inspect(frame(rng, "radius"), False) for _ in range(5)) if not r.ok)
+    res = next(
+        r for r in (model.inspect(frame(rng, "radius"), False) for _ in range(5)) if not r.ok
+    )
     d = next(d for d in res.defects if d.kind == "EDGE_SHAPE")
     assert d.detail.startswith("outline: radius/corner off by ") and " px over " in d.detail
     assert d.label == "Edge contour / radius deviates"
@@ -84,7 +89,9 @@ def test_higher_working_resolution_gives_the_same_decisions():
         return cv2.resize(frame(rng, defect), None, fx=1.5, fy=1.5, interpolation=cv2.INTER_CUBIC)
 
     rng = np.random.default_rng(11)
-    m = QCModel.train("Milled", [big(rng) for _ in range(12)], LocalizationConfig(work_width=960), MethodConfig())
+    m = QCModel.train(
+        "Milled", [big(rng) for _ in range(12)], LocalizationConfig(work_width=960), MethodConfig()
+    )
     assert m.methods["edge"].scale == 1.5
     assert all(m.inspect(big(rng), False).ok for _ in range(8))
     for defect in ("radius", "rough_edge", "missing", "position", "stain"):
@@ -92,7 +99,10 @@ def test_higher_working_resolution_gives_the_same_decisions():
 
 
 def test_accepted_chamfer_is_tolerated_only_there():
-    """The operator accepts a part that was deburred deeper at one place: tolerated there, not elsewhere."""
+    """The operator accepts a part that was deburred deeper at one place.
+
+    Tolerated there, not elsewhere.
+    """
     rng = np.random.default_rng(3)
     good = [frame(rng) for _ in range(15)]
 
@@ -106,6 +116,8 @@ def test_accepted_chamfer_is_tolerated_only_there():
         return float(np.mean([not m.inspect(deep(edge), False).ok for _ in range(8)]))
 
     before = QCModel.train("Milled", good, LocalizationConfig(), MethodConfig())
-    after = QCModel.train("Milled", [*good, deep(1)], LocalizationConfig(), MethodConfig(), accepted=[15])
+    after = QCModel.train(
+        "Milled", [*good, deep(1)], LocalizationConfig(), MethodConfig(), accepted=[15]
+    )
     assert rate(before, 1) >= 0.85 and rate(after, 1) <= 0.15
     assert rate(after, 3) >= 0.85  # the opposite edge is still checked

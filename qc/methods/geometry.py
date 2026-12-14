@@ -1,5 +1,8 @@
-"""``geometry`` – holes and outline against the nominal geometry learned from the good parts
-(sub-pixel hole measurement, Hungarian matching, tolerances from the spread of the good parts)."""
+"""``geometry``.
+
+Holes and outline against the nominal geometry learned from the good parts (sub-pixel hole
+measurement, Hungarian matching, tolerances from the spread of the good parts).
+"""
 
 from __future__ import annotations
 
@@ -28,7 +31,10 @@ from .base import (
 
 @dataclass
 class Hole:
-    """A hole or cut-out found in the aligned part (sub-pixel centre, area, equivalent diameter, shape)."""
+    """A hole or cut-out found in the aligned part.
+
+    Holds the sub-pixel centre, area, equivalent diameter and shape.
+    """
 
     cx: float
     cy: float
@@ -39,9 +45,13 @@ class Hole:
     mask: np.ndarray
 
 
-def find_holes(a: AlignedPart, min_area: float, scale: float = 1.0) -> tuple[list[Hole], np.ndarray]:
+def find_holes(
+    a: AlignedPart, min_area: float, scale: float = 1.0
+) -> tuple[list[Hole], np.ndarray]:
     """Segments through-openings: background brightness inside the outer contour.
-    ``min_area`` in pixels of the image; ``scale`` = working width / 640 (filter sizes)."""
+
+    ``min_area`` in pixels of the image; ``scale`` = working width / 640 (filter sizes).
+    """
     k3, k7 = kernel_size(3, scale), kernel_size(7, scale)
     edge = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k7, k7))
     inner = cv2.erode(a.filled_mask, edge)
@@ -83,8 +93,8 @@ def _subpixel_moments(
 
     The region around the opening is upsampled 4× (bilinear) and cut exactly halfway between the
     brightness of the material AROUND THIS HOLE and the brightness inside it (not the 50 % level of
-    the whole part: with uneven light – one side of the part brighter – a fixed level moves the edge,
-    simulated with a 30 % brightness gradient by 0.13 px in diameter). The moments of this
+    the whole part: with uneven light – one side of the part brighter – a fixed level moves the
+    edge, simulated with a 30 % brightness gradient by 0.13 px in diameter). The moments of this
     iso-contour give area and centre with a resolution of a fraction of a pixel, instead of the
     ±0.5 px steps of a binary pixel mask.
     """
@@ -147,12 +157,17 @@ class HoleMeasurement(NamedTuple):
 
 
 def _match_references(
-    detected: list[list[Hole]], ref: list[Hole], shape: tuple[int, ...], mask_from: Collection[int], scale: float
+    detected: list[list[Hole]],
+    ref: list[Hole],
+    shape: tuple[int, ...],
+    mask_from: Collection[int],
+    scale: float,
 ) -> tuple[list[dict[int, HoleMeasurement]], list[np.ndarray], list[int]]:
     """Assigns the holes of every reference to the holes of ``ref``.
 
     → (per nominal hole: {reference index: measurement}, hole masks summed over the references
-    in ``mask_from``, references whose hole count does not match)."""
+    in ``mask_from``, references whose hole count does not match).
+    """
     exp_xy = np.array([[h.cx, h.cy] for h in ref], np.float64).reshape(-1, 2)
     exp_d = np.array([h.eq_d for h in ref], np.float64)
     per_hole: list[dict[int, HoleMeasurement]] = [{} for _ in ref]
@@ -184,20 +199,32 @@ class GeometryMethod(Method):
     """Holes and outline against the nominal geometry learned from the good parts."""
 
     name = "geometry"
-    outline_tolerated: np.ndarray | None = None  # outline deviations accepted by the operator (mask)
+    outline_tolerated: np.ndarray | None = (
+        None  # outline deviations accepted by the operator (mask)
+    )
 
     def fit(self, samples: list[AlignedPart], accepted: Collection[int] = ()) -> None:
-        """Nominal holes and outline from the good parts, tolerances from their spread, screening of the references."""
+        """Nominal holes and outline from the good parts.
+
+        Tolerances from their spread, screening of the references.
+        """
         normal, acc = split_accepted(len(samples), accepted)
         detected = [self._holes(s) for s in samples]
         counts = [len(detected[i]) for i in normal]
-        ref = detected[normal[counts.index(max(set(counts), key=counts.count))]]  # the usual hole count
+        # the usual hole count
+        ref = detected[normal[counts.index(max(set(counts), key=counts.count))]]
         shape = samples[0].gray.shape
-        per_hole, masks, inconsistent = _match_references(detected, ref, shape, set(normal), self.scale)
+        per_hole, masks, inconsistent = _match_references(
+            detected, ref, shape, set(normal), self.scale
+        )
         # nominal geometry from the normal good parts; accepted deviations widen the tolerance
-        self._learn_nominal([{i: v for i, v in ph.items() if i not in acc} for ph in per_hole], masks, shape)
+        self._learn_nominal(
+            [{i: v for i, v in ph.items() if i not in acc} for ph in per_hole], masks, shape
+        )
         self._learn_accepted(per_hole, acc)
-        self.ref_filled = (np.mean([samples[i].filled_mask > 0 for i in normal], axis=0) > 0.5).astype(np.uint8)
+        self.ref_filled = (
+            np.mean([samples[i].filled_mask > 0 for i in normal], axis=0) > 0.5
+        ).astype(np.uint8)
         self.outline_tolerated = None
         tolerated = [self._outline_diff(samples[i]) for i in sorted(acc)]
         if tolerated:  # outline deviations of accepted parts are tolerated at that place
@@ -207,7 +234,9 @@ class GeometryMethod(Method):
         # Outline deviation: the largest deviation among the normal good parts is the baseline
         base = [max_component_area(self._outline_diff(s)) for s in samples]
         normal_base = [base[i] for i in normal]
-        self.outline_min_area = float(max(self.area(self.cfg.outline_min_area_px), 1.5 * max(normal_base, default=0)))
+        self.outline_min_area = float(
+            max(self.area(self.cfg.outline_min_area_px), 1.5 * max(normal_base, default=0))
+        )
         self._screen(per_hole, inconsistent, base)
 
         n_e = len(ref)
@@ -218,7 +247,9 @@ class GeometryMethod(Method):
             "inconsistent_references": inconsistent,
             # Holes whose position scatters strongly across the references → alignment
             # was inconsistent or the good parts themselves vary a lot.
-            "high_scatter_holes": [i for i in range(n_e) if self.pos_std[i] > max(self.px(2.0), 0.1 * self.exp_d[i])],
+            "high_scatter_holes": [
+                i for i in range(n_e) if self.pos_std[i] > max(self.px(2.0), 0.1 * self.exp_d[i])
+            ],
             "outline_min_area_px": round(self.outline_min_area, 1),
             "n_samples": len(samples),
         }
@@ -227,26 +258,42 @@ class GeometryMethod(Method):
         return find_holes(s, self.area(self.cfg.hole_min_area_px), self.scale)[0]
 
     def _learn_nominal(
-        self, per_hole: list[dict[int, HoleMeasurement]], masks: list[np.ndarray], shape: tuple[int, ...]
+        self,
+        per_hole: list[dict[int, HoleMeasurement]],
+        masks: list[np.ndarray],
+        shape: tuple[int, ...],
     ) -> None:
         """Nominal position, diameter, shape and mask of every hole = mean over the references."""
         xs = [[(v.x, v.y) for v in ph.values()] for ph in per_hole]
         ds = [[v.d for v in ph.values()] for ph in per_hole]
         self.exp_xy = np.array([np.mean(x, axis=0) for x in xs]).reshape(-1, 2)
         self.pos_std = np.array(
-            [np.sqrt(np.mean(np.sum((np.array(x) - np.mean(x, 0)) ** 2, 1))) if len(x) > 1 else 0.0 for x in xs]
+            [
+                np.sqrt(np.mean(np.sum((np.array(x) - np.mean(x, 0)) ** 2, 1)))
+                if len(x) > 1
+                else 0.0
+                for x in xs
+            ]
         )
         self.exp_d = np.array([np.mean(d) for d in ds])
         self.d_std = np.array([np.std(d, ddof=1) if len(d) > 1 else 0.0 for d in ds])
         self.exp_aspect = np.array([np.mean([v.aspect for v in ph.values()]) for ph in per_hole])
         self.hole_masks = (
-            np.stack([(m / max(1, len(per_hole[i])) > 0.5).astype(np.uint8) for i, m in enumerate(masks)])
+            np.stack(
+                [
+                    (m / max(1, len(per_hole[i])) > 0.5).astype(np.uint8)
+                    for i, m in enumerate(masks)
+                ]
+            )
             if per_hole
             else np.zeros((0, *shape), np.uint8)
         )
 
     def _screen(
-        self, per_hole: list[dict[int, HoleMeasurement]], inconsistent: list[int], outline_areas: list[float]
+        self,
+        per_hole: list[dict[int, HoleMeasurement]],
+        inconsistent: list[int],
+        outline_areas: list[float],
     ) -> None:
         """Leave-one-out: is a reference a geometry defect compared with the OTHER references?"""
         c = self.cfg
@@ -265,24 +312,42 @@ class GeometryMethod(Method):
                 d_tol = max(c.dia_tol_ratio * md, c.tol_sigma * float(others[:, 2].std(ddof=1)))
                 pos_err = math.hypot(x - mxy[0], y - mxy[1])
                 if pos_err > pos_tol:
-                    self._flag(i, f"hole {e + 1} is {pos_err:.1f} px away from its position on the other references")
+                    self._flag(
+                        i,
+                        f"hole {e + 1} is {pos_err:.1f} px away from its position on the other "
+                        "references",
+                    )
                 elif abs(d - md) > d_tol:
-                    self._flag(i, f"hole {e + 1} diameter {d:.1f} px instead of {md:.1f} px on the other references")
+                    self._flag(
+                        i,
+                        f"hole {e + 1} diameter {d:.1f} px instead of {md:.1f} px on the other "
+                        "references",
+                    )
         for i in robust_outliers(outline_areas, self.area(c.outline_min_area_px), c.screen_k):
             self._flag(i, f"outline deviates ({outline_areas[i]:.0f} px)")
 
-    def _learn_accepted(self, per_hole: list[dict[int, HoleMeasurement]], accepted: set[int]) -> None:
-        """Deviations the operator accepted become the minimum tolerance of that hole: the
-        accepted deviation + the normal measuring scatter (k·σ, as for the normal tolerance) –
-        the next part with "the same" deviation measures a little differently."""
+    def _learn_accepted(
+        self, per_hole: list[dict[int, HoleMeasurement]], accepted: set[int]
+    ) -> None:
+        """Deviations the operator accepted become the minimum tolerance of that hole.
+
+        The accepted deviation + the normal measuring scatter (k·σ, as for the normal tolerance) –
+        the next part with "the same" deviation measures a little differently.
+        """
         n_e, k = len(per_hole), self.cfg.tol_sigma
-        self.pos_accept, self.d_accept, self.aspect_accept = np.zeros(n_e), np.zeros(n_e), np.zeros(n_e)
+        self.pos_accept, self.d_accept, self.aspect_accept = (
+            np.zeros(n_e),
+            np.zeros(n_e),
+            np.zeros(n_e),
+        )
         for e, entries in enumerate(per_hole):
             for i in accepted & entries.keys():
                 v = entries[i]
                 pos = math.hypot(v.x - self.exp_xy[e, 0], v.y - self.exp_xy[e, 1])
                 self.pos_accept[e] = max(self.pos_accept[e], pos + k * self.pos_std[e])
-                self.d_accept[e] = max(self.d_accept[e], abs(v.d - self.exp_d[e]) + k * self.d_std[e])
+                self.d_accept[e] = max(
+                    self.d_accept[e], abs(v.d - self.exp_d[e]) + k * self.d_std[e]
+                )
                 rel = abs(v.aspect - self.exp_aspect[e]) / self.exp_aspect[e]
                 self.aspect_accept[e] = max(self.aspect_accept[e], ACCEPT_MARGIN * rel)
 
@@ -291,7 +356,12 @@ class GeometryMethod(Method):
         if self.outline_tolerated is not None:
             xor[self.outline_tolerated > 0] = 0
         k = self.kernel(5)
-        return cv2.morphologyEx(xor, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k))) > 0
+        return (
+            cv2.morphologyEx(
+                xor, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k))
+            )
+            > 0
+        )
 
     def _rim_edge(self, edges: np.ndarray, i: int) -> float:
         tmpl = self.hole_masks[i]
@@ -305,7 +375,8 @@ class GeometryMethod(Method):
             tol = c.pos_tol_mm / mm_per_px  # absolute tolerance from the drawing
         else:
             tol = max(self.px(c.pos_tol_px), c.tol_sigma * self.pos_std[e])
-        return float(max(tol, self.pos_accept[e]))  # never stricter than what the operator accepted
+        # never stricter than what the operator accepted
+        return float(max(tol, self.pos_accept[e]))
 
     def _dia_tol(self, e: int, mm_per_px: float | None) -> float:
         c = self.cfg
@@ -315,8 +386,13 @@ class GeometryMethod(Method):
             tol = max(c.dia_tol_ratio * self.exp_d[e], c.tol_sigma * self.d_std[e])
         return float(max(tol, self.d_accept[e]))
 
-    def score(self, s: AlignedPart, sens: float = 1.0, mm_per_px: float | None = None) -> MethodResult:
-        """Matches the holes to the nominal ones and checks position, diameter, shape, missing/extra holes, outline."""
+    def score(
+        self, s: AlignedPart, sens: float = 1.0, mm_per_px: float | None = None
+    ) -> MethodResult:
+        """Matches the holes to the nominal ones and checks position.
+
+        Diameter, shape, missing/extra holes, outline.
+        """
         sens = max(float(sens), 1e-3)
         holes = self._holes(s)
         pairs, un_e, un_d = _match(self.exp_xy, self.exp_d, holes, self.scale)
@@ -345,12 +421,20 @@ class GeometryMethod(Method):
         sens: float,
         mm_per_px: float | None,
     ) -> list[dict[str, Any]]:
-        """Every nominal hole: diameter and position against nominal and tolerance; extra holes; outline."""
+        """Check every nominal hole, extra holes and the outline.
+
+        Diameter and position are compared with nominal value and tolerance.
+        """
         out: list[dict[str, Any]] = []
         found = dict(pairs) | dict(moved)
         for e in range(len(self.exp_d)):
-            m: dict[str, Any] = {"feature": f"Hole {e + 1}", "kind": "hole", "x": float(self.exp_xy[e, 0]),
-                                 "y": float(self.exp_xy[e, 1]), "d_nominal": float(self.exp_d[e])}  # fmt: skip
+            m: dict[str, Any] = {
+                "feature": f"Hole {e + 1}",
+                "kind": "hole",
+                "x": float(self.exp_xy[e, 0]),
+                "y": float(self.exp_xy[e, 1]),
+                "d_nominal": float(self.exp_d[e]),
+            }
             m["d_tol"] = self._dia_tol(e, mm_per_px) / sens
             m["pos_tol"] = self._pos_tol(e, mm_per_px) / sens
             if e in found:
@@ -365,25 +449,53 @@ class GeometryMethod(Method):
                     status = "diameter"
                 elif a_err > a_tol:
                     status = "shape"
-                m.update(x=h.cx, y=h.cy, d=h.eq_d, d_dev=h.eq_d - self.exp_d[e], pos_dev=pos, status=status)
-                m.update(dx=h.cx - self.exp_xy[e, 0], dy=h.cy - self.exp_xy[e, 1], roundness=h.aspect)
+                m.update(
+                    x=h.cx,
+                    y=h.cy,
+                    d=h.eq_d,
+                    d_dev=h.eq_d - self.exp_d[e],
+                    pos_dev=pos,
+                    status=status,
+                )
+                m.update(
+                    dx=h.cx - self.exp_xy[e, 0], dy=h.cy - self.exp_xy[e, 1], roundness=h.aspect
+                )
             else:
                 m["status"] = "blind" if e in blind else "missing"
             out.append(m)
         for j in extra:
             h = holes[j]
-            out.append({"feature": "Extra hole", "kind": "hole", "x": h.cx, "y": h.cy, "d": h.eq_d, "status": "extra"})
+            out.append(
+                {
+                    "feature": "Extra hole",
+                    "kind": "hole",
+                    "x": h.cx,
+                    "y": h.cy,
+                    "d": h.eq_d,
+                    "status": "extra",
+                }
+            )
         outline = self._outline_diff(s)
         area = max_component_area(outline)
         tol = self.outline_min_area / sens
-        out.append({"feature": "Outline", "kind": "area", "area": area, "area_tol": tol,
-                    "status": "ok" if area < tol else "outline"})  # fmt: skip
+        out.append(
+            {
+                "feature": "Outline",
+                "kind": "area",
+                "area": area,
+                "area_tol": tol,
+                "status": "ok" if area < tol else "outline",
+            }
+        )
         return [{k: round(v, 3) if isinstance(v, float) else v for k, v in m.items()} for m in out]
 
     def _check_matched(
         self, holes: list[Hole], pairs: list[tuple[int, int]], sens: float, mm_per_px: float | None
     ) -> tuple[list[Defect], float]:
-        """Holes found at their nominal place: position, diameter, shape (graded by the sensitivity)."""
+        """Holes found at their nominal place.
+
+        Position, diameter, shape (graded by the sensitivity).
+        """
         defects: list[Defect] = []
         worst = 0.0
         for e, j in pairs:
@@ -397,12 +509,14 @@ class GeometryMethod(Method):
             a_tol = max(self.cfg.shape_tol_ratio, self.aspect_accept[e]) / sens
             worst = max(worst, pos_err / pos_tol, abs(d_dev) / d_tol, a_err / a_tol)
             if pos_err > pos_tol:
-                text = f"offset {_length(pos_err, mm_per_px)} (tolerance {_length(pos_tol, mm_per_px)})"
+                tolerance = _length(pos_tol, mm_per_px)
+                text = f"offset {_length(pos_err, mm_per_px)} (tolerance {tolerance})"
                 defects.append(Defect("HOLE_POSITION", self.name, box, text, pos_err / pos_tol))
             if abs(d_dev) > d_tol:
                 text = (
-                    f"Ø {_length(h.eq_d, mm_per_px)} instead of {_length(self.exp_d[e], mm_per_px)} "
-                    f"({d_dev / self.exp_d[e] * 100:+.1f} %, tolerance ±{_length(d_tol, mm_per_px)})"
+                    f"Ø {_length(h.eq_d, mm_per_px)} instead of "
+                    f"{_length(self.exp_d[e], mm_per_px)} ({d_dev / self.exp_d[e] * 100:+.1f} %, "
+                    f"tolerance ±{_length(d_tol, mm_per_px)})"
                 )
                 defects.append(Defect("HOLE_DIAMETER", self.name, box, text, abs(d_dev) / d_tol))
             elif a_err > a_tol:
@@ -411,11 +525,21 @@ class GeometryMethod(Method):
         return defects, worst
 
     def _check_relocated(
-        self, holes: list[Hole], un_e: list[int], un_d: list[int], sens: float, mm_per_px: float | None
+        self,
+        holes: list[Hole],
+        un_e: list[int],
+        un_d: list[int],
+        sens: float,
+        mm_per_px: float | None,
     ) -> tuple[list[Defect], list[int], list[int], list[tuple[int, int]]]:
-        """A nominal hole without a match + an unmatched hole of the same size far away = position defect.
-        Returns (defects, still missing nominal holes, still unexplained detected holes,
-        (nominal hole, detected hole) of the relocated ones)."""
+        """Pairs a missing nominal hole with an unmatched hole of the same size far away.
+
+        Such a pair is one position defect, not a missing and an extra hole.
+
+        Returns:
+            (defects, still missing nominal holes, still unexplained detected holes,
+            (nominal hole, detected hole) of the relocated ones)
+        """
         defects: list[Defect] = []
         missing, used = list(un_e), set()
         moved: list[tuple[int, int]] = []
@@ -434,7 +558,13 @@ class GeometryMethod(Method):
             h, tol = holes[j], self._pos_tol(e, mm_per_px) / sens
             text = f"offset {_length(dist, mm_per_px)} (tolerance {_length(tol, mm_per_px)})"
             defects.append(
-                Defect("HOLE_POSITION", self.name, _box_around(h.cx, h.cy, h.eq_d), text, max(dist / tol, 2.0))
+                Defect(
+                    "HOLE_POSITION",
+                    self.name,
+                    _box_around(h.cx, h.cy, h.eq_d),
+                    text,
+                    max(dist / tol, 2.0),
+                )
             )
         return defects, missing, [j for j in un_d if j not in used], moved
 
@@ -450,13 +580,29 @@ class GeometryMethod(Method):
             rim = self._rim_edge(edges, e)
             if rim >= self.cfg.rim_edge_threshold:
                 defects.append(
-                    Defect("BLIND_HOLE", self.name, box, f"edge present (rim ratio {rim:.2f}) but no see-through", 2.0)
+                    Defect(
+                        "BLIND_HOLE",
+                        self.name,
+                        box,
+                        f"edge present (rim ratio {rim:.2f}) but no see-through",
+                        2.0,
+                    )
                 )
             else:
-                defects.append(Defect("MISSING_HOLE", self.name, box, f"no hole visible (rim ratio {rim:.2f})", 2.0))
+                defects.append(
+                    Defect(
+                        "MISSING_HOLE",
+                        self.name,
+                        box,
+                        f"no hole visible (rim ratio {rim:.2f})",
+                        2.0,
+                    )
+                )
         return defects
 
-    def _check_extra(self, holes: list[Hole], extra: list[int], mm_per_px: float | None) -> list[Defect]:
+    def _check_extra(
+        self, holes: list[Hole], extra: list[int], mm_per_px: float | None
+    ) -> list[Defect]:
         return [
             Defect(
                 "EXTRA_HOLE",
@@ -468,14 +614,18 @@ class GeometryMethod(Method):
             for j in extra
         ]
 
-    def _check_outline(self, s: AlignedPart, sens: float, mm_per_px: float | None) -> tuple[list[Defect], float]:
+    def _check_outline(
+        self, s: AlignedPart, sens: float, mm_per_px: float | None
+    ) -> tuple[list[Defect], float]:
         outline = self._outline_diff(s)
         min_area = self.outline_min_area / sens
         defects = []
         comps, largest = components(outline, min_area)
         for area, bbox, _ in comps:
             text = f"{area * mm_per_px**2:.1f} mm²" if mm_per_px else f"{area:.0f} px"
-            defects.append(Defect("OUTLINE", self.name, bbox, f"{text} deviation", area / min_area))
+            defects.append(
+                Defect("OUTLINE", self.name, bbox, f"{text} deviation", area / min_area)
+            )
         return defects, largest / min_area
 
     def state(self) -> tuple[dict[str, Any], dict[str, np.ndarray]]:
@@ -503,7 +653,8 @@ class GeometryMethod(Method):
         self.report = meta.get("report", {})
         for k in ("exp_xy", "pos_std", "exp_d", "d_std", "exp_aspect", "hole_masks", "ref_filled"):
             setattr(self, k, arrays[k])
-        n_e = len(self.exp_d)  # models saved before operator acceptance existed: no accepted deviations
+        # models saved before operator acceptance existed: no accepted deviations
+        n_e = len(self.exp_d)
         for k in ("pos_accept", "d_accept", "aspect_accept"):
             setattr(self, k, arrays.get(k, np.zeros(n_e)))
         self.outline_tolerated = arrays.get("outline_tolerated")

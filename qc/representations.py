@@ -61,7 +61,9 @@ def _binary(a: AlignedPart) -> np.ndarray:
 
 
 def _adaptive(a: AlignedPart) -> np.ndarray:
-    b = cv2.adaptiveThreshold(a.gray, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY, 31, 5)
+    b = cv2.adaptiveThreshold(
+        a.gray, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY, 31, 5
+    )
     return b.astype(np.float32) / 255.0
 
 
@@ -103,7 +105,9 @@ REPRESENTATIONS: dict[str, tuple[str, Callable[[AlignedPart], np.ndarray]]] = {
 def compute(aligned: AlignedPart, name: str) -> np.ndarray:
     """Image representation ``name`` of an aligned part (float32, roughly 0…1)."""
     if name not in REPRESENTATIONS:
-        raise ValueError(f"Unknown representation '{name}'. Available: {', '.join(REPRESENTATIONS)}")
+        raise ValueError(
+            f"Unknown representation '{name}'. Available: {', '.join(REPRESENTATIONS)}"
+        )
     return REPRESENTATIONS[name][1](aligned).astype(np.float32)
 
 

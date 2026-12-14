@@ -1,4 +1,6 @@
-"""Camera settings per part type: stored profiles, the automatic camera setup and the focus assistant.
+"""Camera settings per part type.
+
+Stored profiles, the automatic camera setup and the focus assistant.
 
 The automatic setup has two parts:
 
@@ -9,7 +11,8 @@ The automatic setup has two parts:
    teach-in gives belt direction and speed → digital zoom along the path and an exposure time
    short enough for the motion blur limit.
 
-The result (a *camera profile*) is stored with the model and applied whenever the model is selected.
+The result (a *camera profile*) is stored with the model and applied whenever the model is
+selected.
 """
 
 from __future__ import annotations
@@ -52,9 +55,13 @@ class CameraSetup:
         self.base_axis = cfg.trigger.axis
         self.applied: dict[str, Any] | None = None  # settings currently applied to the camera
         self.status: dict[str, Any] | None = None  # running/last static setup (shown in the UI)
-        self.pending_profile: dict[str, Any] | None = None  # result of the static step, waiting for teach-in
+        self.pending_profile: dict[str, Any] | None = (
+            None  # result of the static step, waiting for teach-in
+        )
         self.profile: dict[str, Any] | None = None  # profile of the part being taught in
-        self.path: dict[str, Any] | None = None  # first moving part during teach-in: belt direction + zoom
+        self.path: dict[str, Any] | None = (
+            None  # first moving part during teach-in: belt direction + zoom
+        )
         self.focus: dict[str, Any] | None = None  # focus assistant {"until", "best", "value"}
 
     @property
@@ -98,7 +105,10 @@ class CameraSetup:
         self.applied = want
 
     def begin_teach_in(self) -> None:
-        """Teach-in starts: with a fresh static setup the first moving part measures the belt path."""
+        """Teach-in starts.
+
+        With a fresh static setup the first moving part measures the belt path.
+        """
         if self.pending_profile is not None:
             self.profile, self.pending_profile = self.pending_profile, None
             self.path = {"track": [], "seen": False}
@@ -112,7 +122,10 @@ class CameraSetup:
 
     # ------------------------------------------------------------------ static step
     def run(self) -> dict[str, Any]:
-        """Static step of the automatic setup (blocking, run it in a thread). Returns the profile."""
+        """Static step of the automatic setup (blocking, run it in a thread).
+
+        Returns the profile.
+        """
         self.status = {
             "running": True,
             "step": "starting",
@@ -179,7 +192,9 @@ class CameraSetup:
         for _ in range(EXPOSURE_ROUNDS):
             self.wait_frames(4)
             frame, work, det = self._measure_part()
-            level = AS.bright_level(frame, det.contour if det else None, frame.shape[1] / work.shape[1])
+            level = AS.bright_level(
+                frame, det.contour if det else None, frame.shape[1] / work.shape[1]
+            )
             e, g, done = AS.next_exposure(e, g, level, self.cfg.autosetup)
             self.camera.set_exposure(e, g)
             if done and det is not None:
@@ -210,7 +225,9 @@ class CameraSetup:
             lens = round(pos, 3)
             cam.set_lens(lens)
             return lens
-        self.log("warn", "Autofocus did not find a sharp image – check that the part is in the middle.")
+        self.log(
+            "warn", "Autofocus did not find a sharp image – check that the part is in the middle."
+        )
         return None
 
     def _measure(
@@ -247,24 +264,33 @@ class CameraSetup:
         prof["notes"] = self._notes(prof, gain, diameter, edge)
         return prof
 
-    def _notes(self, prof: dict[str, Any], gain: float, diameter: tuple[float, float], edge: float | None) -> list[str]:
+    def _notes(
+        self, prof: dict[str, Any], gain: float, diameter: tuple[float, float], edge: float | None
+    ) -> list[str]:
         ac, notes = self.cfg.autosetup, []
         if prof["contrast"] < LOW_CONTRAST:
             notes.append(
-                f"Low contrast between part and belt ({prof['contrast']:.0f} grey levels) – "
-                "a darker/brighter belt or backlight would make detection more reliable."
+                f"Low contrast between part and belt ({prof['contrast']:.0f} grey levels) – a "
+                "darker/brighter belt or backlight would make detection more reliable."
             )
         if gain >= ac.max_gain - 1e-3:
-            notes.append("Little light: the image needs the maximum gain (more noise). Brighter lighting helps.")
+            notes.append(
+                "Little light: the image needs the maximum gain (more noise). Brighter lighting "
+                "helps."
+            )
         if min(diameter) * FILLS_IMAGE > 1.0:
             notes.append(
-                "The part almost fills the image – parts may be cut off at the edge. Mount the camera "
-                "a little higher (no zoom is possible either way)."
+                "The part almost fills the image – parts may be cut off at the edge. Mount the "
+                "camera a little higher (no zoom is possible either way)."
             )
-        if not self.camera.has_autofocus and edge and edge > ac.edge_limit(self.cfg.localization.work_width):
+        if (
+            not self.camera.has_autofocus
+            and edge
+            and edge > ac.edge_limit(self.cfg.localization.work_width)
+        ):
             notes.append(
-                f"The image is blurry (edges {edge:.1f} px). This camera has no focus motor: "
-                "turn the lens once by hand (focus assistant), then run the setup again."
+                f"The image is blurry (edges {edge:.1f} px). This camera has no focus motor: turn "
+                "the lens once by hand (focus assistant), then run the setup again."
             )
         return notes
 
@@ -278,7 +304,12 @@ class CameraSetup:
         if det is not None and det.complete:
             s = self.trigger.scale
             lp["track"].append(
-                (t, *AS.to_sensor(det.centroid[0] * s, det.centroid[1] * s, (width, height), self.camera.crop))
+                (
+                    t,
+                    *AS.to_sensor(
+                        det.centroid[0] * s, det.centroid[1] * s, (width, height), self.camera.crop
+                    ),
+                )
             )
             lp["seen"] = True
         elif lp["seen"] and det is None:  # the part has left the image
@@ -290,9 +321,13 @@ class CameraSetup:
             return True
         return False
 
-    def finish_path(self, path: dict[str, Any] | None, out_size: tuple[int, int] | None = None) -> None:
-        """Belt direction known (or a stopped belt: ``path`` None) → digital zoom along the path and
-        an exposure limit for the belt speed."""
+    def finish_path(
+        self, path: dict[str, Any] | None, out_size: tuple[int, int] | None = None
+    ) -> None:
+        """Belt direction known (or a stopped belt: ``path`` None).
+
+        Digital zoom along the path and an exposure limit for the belt speed.
+        """
         ac, prof = self.cfg.autosetup, self.profile
         self.path = None
         if prof is None:
@@ -305,46 +340,69 @@ class CameraSetup:
         prof.update(crop=list(crop), zoom=zoom, axis=axis)
         if path:
             frame = self.latest_frame()
-            width, height = out_size or ((frame.shape[1], frame.shape[0]) if frame is not None else (640, 480))
-            v_out = path["speed"] * (width if axis == "x" else height) / crop[2]  # output px per second
+            width, height = out_size or (
+                (frame.shape[1], frame.shape[0]) if frame is not None else (640, 480)
+            )
+            # output px per second
+            v_out = path["speed"] * (width if axis == "x" else height) / crop[2]
             e_max = ac.max_blur_px / max(v_out, 1e-6) * 1e6
             if self.cfg.trigger.mode == "still":  # captured at standstill: no motion blur to limit
                 e_max = float(ac.max_exposure_us)
             product = prof["exposure_us"] * prof["gain"]
             e, g = AS.split_exposure(product, min(ac.max_exposure_us, e_max), ac)
             prof.update(
-                exposure_us=e, gain=g, belt_speed_px_s=round(v_out, 1), motion_blur_px=round(v_out * e / 1e6, 2)
+                exposure_us=e,
+                gain=g,
+                belt_speed_px_s=round(v_out, 1),
+                motion_blur_px=round(v_out * e / 1e6, 2),
             )
             if product / e > ac.max_gain + 1e-6:
                 msg = (
-                    f"Not enough light for this belt speed: motion blur {prof['motion_blur_px']:.1f} px "
-                    f"(goal ≤ {ac.max_blur_px}). Brighter light or a slower belt improves accuracy."
+                    "Not enough light for this belt speed: motion blur "
+                    f"{prof['motion_blur_px']:.1f} px (goal ≤ {ac.max_blur_px}). Brighter light "
+                    "or a slower belt improves accuracy."
                 )
                 prof.setdefault("notes", []).append(msg)
                 self.log("warn", msg)
         self.apply(prof, force=True)
-        self.trigger.armed, self.trigger.prev_pos = False, None  # ignore the part still in the image
+        # ignore the part still in the image
+        self.trigger.armed, self.trigger.prev_pos = False, None
+        exposure_ms = prof["exposure_us"] / 1000
         blur = (
-            f", exposure {prof['exposure_us'] / 1000:.2f} ms (motion blur {prof['motion_blur_px']} px)" if path else ""
+            f", exposure {exposure_ms:.2f} ms (motion blur {prof['motion_blur_px']} px)"
+            if path
+            else ""
         )
-        self.log("ok", f"Belt direction {axis}, digital zoom {zoom:.2f}×{blur} – now capturing the good parts.")
+        self.log(
+            "ok",
+            f"Belt direction {axis}, digital zoom {zoom:.2f}×{blur} – now capturing the good "
+            "parts.",
+        )
 
     # ------------------------------------------------------------------ focus assistant
     def set_focus_assist(self, on: bool) -> None:
-        """Live sharpness value in the camera image – for lenses that are focused by hand
-        (Camera Module v2/IMX219, HQ camera, Global Shutter camera)."""
+        """Live sharpness value in the camera image.
+
+        For lenses that are focused by hand (Camera Module v2/IMX219, HQ camera, Global Shutter
+        camera).
+        """
         if not on and self.focus is None:
             return
-        self.focus = {"until": time.time() + FOCUS_MINUTES * 60, "best": 0.0, "value": 0.0} if on else None
+        self.focus = (
+            {"until": time.time() + FOCUS_MINUTES * 60, "best": 0.0, "value": 0.0} if on else None
+        )
         self.log(
             "info",
-            "Focus assistant " + ("on – turn the lens slowly until the value is at its maximum." if on else "off."),
+            "Focus assistant "
+            + ("on – turn the lens slowly until the value is at its maximum." if on else "off."),
         )
 
     @staticmethod
     def sharpness(gray: np.ndarray) -> float:
-        """Focus measure: variance of the Laplacian (higher = sharper). Robust against noise
-        through a light blur; only comparable for the same scene and lighting."""
+        """Focus measure: variance of the Laplacian (higher = sharper).
+
+        Robust against noise through a light blur; only comparable for the same scene and lighting.
+        """
         g = cv2.GaussianBlur(gray, (3, 3), 0)
         return float(cv2.Laplacian(g, cv2.CV_32F).var())
 
@@ -357,10 +415,13 @@ class CameraSetup:
             self.focus = None
             return False
         h, w = frame.shape[:2]
-        det = self.trigger.last_det  # measure on the part if one is visible, else on the central 50 %
+        # measure on the part if one is visible, else on the central 50 %
+        det = self.trigger.last_det
         on_part = det is not None and det.complete
         if det is not None and on_part:
-            x, y, bw, bh = cv2.boundingRect((det.contour.astype(np.float32) * self.trigger.scale).astype(np.int32))
+            x, y, bw, bh = cv2.boundingRect(
+                (det.contour.astype(np.float32) * self.trigger.scale).astype(np.int32)
+            )
             x0, y0, x1, y1 = max(0, x), max(0, y), min(w, x + bw), min(h, y + bh)
         else:
             x0, y0, x1, y1 = w // 4, h // 4, 3 * w // 4, 3 * h // 4
@@ -371,11 +432,15 @@ class CameraSetup:
         fa["value"] = 0.7 * fa["value"] + 0.3 * v if fa["value"] else v  # smooth sensor noise
         fa["best"] = max(fa["best"], fa["value"])
         s = img.shape[1] / w
-        cv2.rectangle(img, (int(x0 * s), int(y0 * s)), (int(x1 * s), int(y1 * s)), (0, 200, 255), 1)
+        cv2.rectangle(
+            img, (int(x0 * s), int(y0 * s)), (int(x1 * s), int(y1 * s)), (0, 200, 255), 1
+        )
         rel = fa["value"] / fa["best"] if fa["best"] else 0.0
         col = (60, 200, 60) if rel > 0.95 else (0, 200, 255) if rel > 0.8 else (60, 60, 230)
         cv2.rectangle(img, (0, 0), (img.shape[1], 44), (0, 0, 0), cv2.FILLED)
-        cv2.rectangle(img, (8, 30), (8 + int((img.shape[1] - 16) * min(1.0, rel)), 40), col, cv2.FILLED)
+        cv2.rectangle(
+            img, (8, 30), (8 + int((img.shape[1] - 16) * min(1.0, rel)), 40), col, cv2.FILLED
+        )
         cv2.putText(
             img,
             f"FOCUS {fa['value']:.0f}   best {fa['best']:.0f}   ({rel * 100:.0f} %)",

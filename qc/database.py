@@ -8,7 +8,8 @@ across all batches ("all parts of part type X", "all unsure parts of last week")
 
 Tables::
 
-    batches(id, name, started, finished, archive)       one row per batch ("Finish batch" closes it)
+    batches(id, name, started, finished, archive)       one row per batch
+                                                        ("Finish batch" closes it)
     parts(id, batch_id, time, model, model_version,     one row per inspected part
           status, unsure, margin, reason, defects,
           methods, shots, duration_ms, marked, original,
@@ -44,7 +45,7 @@ CREATE TABLE IF NOT EXISTS parts (
     model_version INTEGER,
     status        TEXT NOT NULL,          -- OK, NOK, NO_PART, NOT_INSPECTED
     unsure        INTEGER NOT NULL DEFAULT 0,
-    margin        REAL,                   -- highest score relative to its decision level (1 = at the limit)
+    margin        REAL,                   -- highest score / its decision level (1 = at the limit)
     reason        TEXT NOT NULL DEFAULT '',
     defects       TEXT NOT NULL DEFAULT '[]',
     methods       TEXT NOT NULL DEFAULT '[]',
@@ -88,7 +89,8 @@ class Database:
             self._db.execute("PRAGMA journal_mode=WAL")  # readers do not block the inspection
             self._db.executescript(SCHEMA)
             have = {r["name"] for r in self._db.execute("PRAGMA table_info(parts)")}
-            for column, kind in MIGRATIONS:  # databases created by an earlier version get the new columns
+            # databases created by an earlier version get the new columns
+            for column, kind in MIGRATIONS:
                 if column not in have:
                     self._db.execute(f"ALTER TABLE parts ADD COLUMN {column} {kind}")
 
@@ -101,17 +103,26 @@ class Database:
     def current_batch(self) -> int:
         """Id of the open batch (a new one is started if there is none)."""
         with self._lock, self._db:
-            row = self._db.execute("SELECT id FROM batches WHERE finished IS NULL ORDER BY id DESC LIMIT 1").fetchone()
+            row = self._db.execute(
+                "SELECT id FROM batches WHERE finished IS NULL ORDER BY id DESC LIMIT 1"
+            ).fetchone()
             if row is not None:
                 return int(row["id"])
-            return int(self._db.execute("INSERT INTO batches(started) VALUES (?)", (_now(),)).lastrowid or 0)
+            return int(
+                self._db.execute("INSERT INTO batches(started) VALUES (?)", (_now(),)).lastrowid
+                or 0
+            )
 
     def finish_batch(self, name: str, archive: str | None) -> int:
-        """ "Finish batch": the open batch gets its name and archive file; the next part starts a new one."""
+        """Closes the open batch ("Finish batch").
+
+        The open batch gets its name and archive file; the next part starts a new one.
+        """
         batch = self.current_batch()
         with self._lock, self._db:
             self._db.execute(
-                "UPDATE batches SET name = ?, finished = ?, archive = ? WHERE id = ?", (name, _now(), archive, batch)
+                "UPDATE batches SET name = ?, finished = ?, archive = ? WHERE id = ?",
+                (name, _now(), archive, batch),
             )
         return batch
 
@@ -119,8 +130,9 @@ class Database:
         """All batches, newest first, with their part counts."""
         with self._lock:
             rows = self._db.execute(
-                "SELECT b.*, COUNT(p.id) AS parts, SUM(p.status = 'NOK') AS nok, SUM(p.unsure) AS unsure "
-                "FROM batches b LEFT JOIN parts p ON p.batch_id = b.id GROUP BY b.id ORDER BY b.id DESC"
+                "SELECT b.*, COUNT(p.id) AS parts, SUM(p.status = 'NOK') AS nok, SUM(p.unsure) AS "
+                "unsure FROM batches b LEFT JOIN parts p ON p.batch_id = b.id GROUP BY b.id ORDER "
+                "BY b.id DESC"
             ).fetchall()
         return [dict(r) for r in rows]
 
@@ -146,22 +158,30 @@ class Database:
         """One part with its batch's archive file."""
         with self._lock:
             row = self._db.execute(
-                "SELECT p.*, b.archive FROM parts p JOIN batches b ON b.id = p.batch_id WHERE p.id = ?", (part_id,)
+                "SELECT p.*, b.archive FROM parts p JOIN batches b ON b.id = p.batch_id WHERE "
+                "p.id = ?",
+                (part_id,),
             ).fetchone()
         return _decode(row) if row else None
 
     def parts(
-        self, model: str = "", status: str = "all", batch: str = "all", limit: int = 200, offset: int = 0
+        self,
+        model: str = "",
+        status: str = "all",
+        batch: str = "all",
+        limit: int = 200,
+        offset: int = 0,
     ) -> dict[str, Any]:
         """Filtered list for the overview, newest first, and the counts of the whole filter."""
         clause, args = self._where(model, status, batch)
         with self._lock:
             rows = self._db.execute(
-                f"SELECT * FROM parts {clause} ORDER BY id DESC LIMIT ? OFFSET ?", [*args, int(limit), int(offset)]
+                f"SELECT * FROM parts {clause} ORDER BY id DESC LIMIT ? OFFSET ?",
+                [*args, int(limit), int(offset)],
             ).fetchall()
             counts = self._db.execute(
-                "SELECT COUNT(*) AS total, SUM(status = 'OK' AND unsure = 0) AS ok, "
-                f"SUM(status = 'NOK' AND unsure = 0) AS nok, SUM(unsure) AS unsure FROM parts {clause}",
+                "SELECT COUNT(*) AS total, SUM(status = 'OK' AND unsure = 0) AS ok, SUM(status = "
+                f"'NOK' AND unsure = 0) AS nok, SUM(unsure) AS unsure FROM parts {clause}",
                 args,
             ).fetchone()
         return {
@@ -169,7 +189,9 @@ class Database:
             "counts": {k: int(counts[k] or 0) for k in ("total", "ok", "nok", "unsure")},
         }
 
-    def _where(self, model: str = "", status: str = "all", batch: str = "all") -> tuple[str, list[Any]]:
+    def _where(
+        self, model: str = "", status: str = "all", batch: str = "all"
+    ) -> tuple[str, list[Any]]:
         """SQL WHERE clause and its arguments for the overview filters."""
         where: list[str] = []
         args: list[Any] = []
@@ -187,14 +209,18 @@ class Database:
         return (f"WHERE {' AND '.join(where)}" if where else ""), args
 
     def stats(self, model: str = "", batch: str = "all") -> dict[str, Any]:
-        """Figures for the charts: results per part type and how often each defect type occurred (a part
-        counts once per defect type)."""
+        """Figures for the charts.
+
+        Results per part type and how often each defect type occurred (a part counts once per
+        defect type).
+        """
         clause, args = self._where(model, "all", batch)
         with self._lock:
             by_model = self._db.execute(
-                "SELECT model, SUM(status = 'OK' AND unsure = 0) AS ok, SUM(status = 'NOK' AND unsure = 0) AS nok, "
-                "SUM(unsure) AS unsure, SUM(status IN ('NO_PART', 'NOT_INSPECTED')) AS no_part, COUNT(*) AS total "
-                f"FROM parts {clause} GROUP BY model ORDER BY total DESC",
+                "SELECT model, SUM(status = 'OK' AND unsure = 0) AS ok, SUM(status = 'NOK' AND "
+                "unsure = 0) AS nok, SUM(unsure) AS unsure, SUM(status IN ('NO_PART', "
+                f"'NOT_INSPECTED')) AS no_part, COUNT(*) AS total FROM parts {clause} GROUP BY "
+                "model ORDER BY total DESC",
                 args,
             ).fetchall()
             defect_rows = self._db.execute(f"SELECT defects FROM parts {clause}", args).fetchall()
@@ -207,8 +233,14 @@ class Database:
             for label in labels:
                 defects[label] = defects.get(label, 0) + 1
         return {
-            "by_model": [{k: (r[k] or 0) if k != "model" else r[k] for k in r.keys()} for r in by_model],  # noqa: SIM118
-            "defects": sorted(({"label": k, "parts": v} for k, v in defects.items()), key=lambda d: -d["parts"]),
+            "by_model": [
+                # sqlite3.Row iterates over values, so the column names come from keys()
+                {k: (r[k] or 0) if k != "model" else r[k] for k in r.keys()}  # noqa: SIM118
+                for r in by_model
+            ],
+            "defects": sorted(
+                ({"label": k, "parts": v} for k, v in defects.items()), key=lambda d: -d["parts"]
+            ),
         }
 
     def export_csv(self, batch_id: int) -> str:
@@ -216,8 +248,22 @@ class Database:
         import csv
         import io
 
-        cols = ["id", "time", "model", "model_version", "status", "unsure", "margin", "reason", "shots",
-                "duration_ms", "feedback", "ground_truth", "marked", "original"]  # fmt: skip
+        cols = [
+            "id",
+            "time",
+            "model",
+            "model_version",
+            "status",
+            "unsure",
+            "margin",
+            "reason",
+            "shots",
+            "duration_ms",
+            "feedback",
+            "ground_truth",
+            "marked",
+            "original",
+        ]
         with self._lock:
             rows = self._db.execute(
                 f"SELECT {', '.join(cols)} FROM parts WHERE batch_id = ? ORDER BY id", (batch_id,)
@@ -230,21 +276,41 @@ class Database:
         return out.getvalue()
 
     def models(self) -> list[dict[str, Any]]:
-        """Every part type that has been inspected, with counts – for the drop-down of the overview."""
+        """Every part type that has been inspected, with counts.
+
+        For the drop-down of the overview.
+        """
         with self._lock:
             rows = self._db.execute(
-                "SELECT model, COUNT(*) AS parts, SUM(status = 'NOK') AS nok, SUM(unsure) AS unsure, "
-                "MAX(time) AS last FROM parts GROUP BY model ORDER BY last DESC"
+                "SELECT model, COUNT(*) AS parts, SUM(status = 'NOK') AS nok, SUM(unsure) AS "
+                "unsure, MAX(time) AS last FROM parts GROUP BY model ORDER BY last DESC"
             ).fetchall()
         return [dict(r) for r in rows]
 
 
-MIGRATIONS = [("mm_per_px", "REAL")]  # (column, type) added after the first version of the database
+# (column, type) added after the first version of the database
+MIGRATIONS = [("mm_per_px", "REAL")]
 
 PART_COLUMNS = {
-    "batch_id", "time", "model", "model_version", "status", "unsure", "margin", "reason", "defects", "methods",
-    "shots", "duration_ms", "marked", "original", "ground_truth", "feedback", "image_id", "mm_per_px",
-}  # fmt: skip
+    "batch_id",
+    "time",
+    "model",
+    "model_version",
+    "status",
+    "unsure",
+    "margin",
+    "reason",
+    "defects",
+    "methods",
+    "shots",
+    "duration_ms",
+    "marked",
+    "original",
+    "ground_truth",
+    "feedback",
+    "image_id",
+    "mm_per_px",
+}
 
 
 def _decode(row: sqlite3.Row) -> dict[str, Any]:

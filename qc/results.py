@@ -30,10 +30,32 @@ from .visualize import encode_jpg
 
 # new columns are appended at the end, so logs written by older versions stay readable
 LOG_HEADER = [
-    "time", "model", "result", "defects", "duration_ms", "image", "ground_truth", "image_id", "shots", "model_version",
-    "contrast", "background", "area", "sharpness", "clipped_pct",
-]  # fmt: skip
-FEEDBACK_HEADER = ["time", "image_id", "inspected_at", "model", "result", "supervisor", "outcome", "model_version"]
+    "time",
+    "model",
+    "result",
+    "defects",
+    "duration_ms",
+    "image",
+    "ground_truth",
+    "image_id",
+    "shots",
+    "model_version",
+    "contrast",
+    "background",
+    "area",
+    "sharpness",
+    "clipped_pct",
+]
+FEEDBACK_HEADER = [
+    "time",
+    "image_id",
+    "inspected_at",
+    "model",
+    "result",
+    "supervisor",
+    "outcome",
+    "model_version",
+]
 OUTCOME_TEXT = {
     "false_alarm": "false alarm",
     "missed": "missed defect",
@@ -128,7 +150,12 @@ class ResultStore:
         ts = datetime.now().isoformat(timespec="milliseconds")
         if self.db is not None:
             self.db.add_part(
-                {"time": ts, "model": model_name, "status": NOT_INSPECTED, "reason": "Pi could not keep up"}
+                {
+                    "time": ts,
+                    "model": model_name,
+                    "status": NOT_INSPECTED,
+                    "reason": "Pi could not keep up",
+                }
             )
         _append_csv(
             self.day_dir() / "inspection_log.csv",
@@ -136,13 +163,18 @@ class ResultStore:
             [ts, model_name, NOT_INSPECTED, "Pi could not keep up", "", "", "", "", "", ""],
         )
 
-    def _log(self, res: InspectionResult, frame: np.ndarray | None) -> tuple[str | None, str | None]:
-        """CSV row and images of one part → (marked, original) image paths relative to the results folder."""
+    def _log(
+        self, res: InspectionResult, frame: np.ndarray | None
+    ) -> tuple[str | None, str | None]:
+        """CSV row and images of one part.
+
+        (marked, original) image paths relative to the results folder.
+        """
         day = self.day_dir()
         stem = f"{datetime.now().strftime('%H%M%S_%f')[:-3]}_{res.status}"
-        save = (
-            (res.status == "NOK" and self.cfg.save_nok_images)
-            or (res.status == "OK" and (self.cfg.save_ok_images or res.unsure))  # unsure parts: for a second look
+        # unsure parts: for a second look
+        save = (res.status == "NOK" and self.cfg.save_nok_images) or (
+            res.status == "OK" and (self.cfg.save_ok_images or res.unsure)
         )
         overlay = res.overlay if save else None
         marked = original = None

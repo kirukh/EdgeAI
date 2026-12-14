@@ -19,7 +19,9 @@ def test_tuning_payload_contains_per_part_recipe():
 
 def test_runtime_tuning_changes_without_rebuild():
     m = _model()
-    rebuild, changed = tuning.apply_values(m, {"detection_blur": 3, "diff_blur": 1, "diff_z_threshold": 7.5})
+    rebuild, changed = tuning.apply_values(
+        m, {"detection_blur": 3, "diff_blur": 1, "diff_z_threshold": 7.5}
+    )
     assert rebuild is False
     assert set(changed) == {"detection_blur", "diff_blur", "diff_z_threshold"}
     assert m.loc_cfg.detection_blur == 3

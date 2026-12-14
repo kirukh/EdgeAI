@@ -1,22 +1,24 @@
-"""Camera calibration: lens distortion, flat field and scale (mm per pixel) – once per camera set-up.
+"""Camera calibration.
+
+Lens distortion, flat field and scale (mm per pixel) – once per camera set-up.
 
 A cheap webcam lens bends straight lines (barrel distortion): the same part measures differently
-depending on where in the image it lies. Simulated with a mild distortion (k1 = −0.08), the measured
-hole position scattered by 0.8 px over 27 positions – without distortion by 0.01 px. The learned
-tolerances grow by that scatter and small defects slip through. Three corrections, applied to every
-camera frame before anything else (``FrameCorrection.apply``):
+depending on where in the image it lies. Simulated with a mild distortion (k1 = −0.08), the
+measured hole position scattered by 0.8 px over 27 positions – without distortion by 0.01 px. The
+learned tolerances grow by that scatter and small defects slip through. Three corrections, applied
+to every camera frame before anything else (``FrameCorrection.apply``):
 
 1. **Flat field** – lens and lamp make the image corners darker (vignetting). A white sheet filling
    the image is photographed once; its smoothed brightness gives a gain per pixel, so an edge is
    measured with the same contrast everywhere.
-2. **Lens distortion** – a printed checkerboard (``board_svg``) is photographed in ~15 positions and
-   tilts; OpenCV's ``calibrateCamera`` estimates the lens model, every frame is then undistorted
-   (``cv2.remap`` with precomputed maps).
+2. **Lens distortion** – a printed checkerboard (``board_svg``) is photographed in ~15 positions
+   and tilts; OpenCV's ``calibrateCamera`` estimates the lens model, every frame is then
+   undistorted (``cv2.remap`` with precomputed maps).
 3. **Scale** – the checkerboard lies flat on the belt (the plane of the parts): the square size in
    the undistorted image gives millimetres per pixel → dimensions and tolerances in mm.
 
-Everything is stored in ``data/calibration`` (``lens.json``, ``flat.npz``) and belongs to the camera,
-not to a part type. Part types taught with another calibration must be taught in again.
+Everything is stored in ``data/calibration`` (``lens.json``, ``flat.npz``) and belongs to the
+camera, not to a part type. Part types taught with another calibration must be taught in again.
 """
 
 from __future__ import annotations
@@ -45,21 +47,21 @@ def board_svg(pattern: tuple[int, int] = PATTERN, square_mm: float = SQUARE_MM) 
     page_w, page_h = 297.0, 210.0
     x0, y0 = (page_w - cols * square_mm) / 2, (page_h - rows * square_mm) / 2
     rects = [
-        f'<rect x="{x0 + c * square_mm:.2f}" y="{y0 + r * square_mm:.2f}" width="{square_mm}" height="{square_mm}"/>'
+        f'<rect x="{x0 + c * square_mm:.2f}" y="{y0 + r * square_mm:.2f}" width="{square_mm}" '
+        f'height="{square_mm}"/>'
         for r in range(rows)
         for c in range(cols)
         if (r + c) % 2 == 0
     ]
     note = (
-        f"Print at 100 % (actual size). Check one square with a ruler: {square_mm:g} mm. Glue it onto stiff "
-        "cardboard – it must be completely flat."
+        f"Print at 100 % (actual size). Check one square with a ruler: {square_mm:g} mm. Glue it "
+        "onto stiff cardboard – it must be completely flat."
     )
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" width="{page_w}mm" height="{page_h}mm" '
-        f'viewBox="0 0 {page_w} {page_h}"><rect width="100%" height="100%" fill="white"/>'
-        f'<g fill="black">{"".join(rects)}</g>'
-        f'<text x="{page_w / 2}" y="{page_h - 6}" font-size="4" text-anchor="middle" '
-        f'font-family="sans-serif">{note}</text></svg>'
+        f'viewBox="0 0 {page_w} {page_h}"><rect width="100%" height="100%" fill="white"/><g '
+        f'fill="black">{"".join(rects)}</g><text x="{page_w / 2}" y="{page_h - 6}" font-size="4" '
+        f'text-anchor="middle" font-family="sans-serif">{note}</text></svg>'
     )
 
 
@@ -72,7 +74,9 @@ def board_points(pattern: tuple[int, int], square_mm: float) -> np.ndarray:
 def find_board(gray: np.ndarray, pattern: tuple[int, int] = PATTERN) -> np.ndarray | None:
     """Sub-pixel corners of the checkerboard (N × 1 × 2, float32) or None."""
     if hasattr(cv2, "findChessboardCornersSB"):  # newer, more accurate detector
-        found, corners = cv2.findChessboardCornersSB(gray, pattern, flags=cv2.CALIB_CB_NORMALIZE_IMAGE)
+        found, corners = cv2.findChessboardCornersSB(
+            gray, pattern, flags=cv2.CALIB_CB_NORMALIZE_IMAGE
+        )
         if found:
             return np.asarray(corners, np.float32).reshape(-1, 1, 2)
     found, corners = cv2.findChessboardCorners(
@@ -84,12 +88,18 @@ def find_board(gray: np.ndarray, pattern: tuple[int, int] = PATTERN) -> np.ndarr
     return np.asarray(cv2.cornerSubPix(gray, corners, (7, 7), (-1, -1), crit), np.float32)
 
 
-def undistort_points(pts: np.ndarray, k: np.ndarray, d: np.ndarray | None, p: np.ndarray | None = None) -> np.ndarray:
-    """Distorted image points → ideal points (``p`` = camera matrix of the result, None = normalised).
-    Iterates to convergence – the default 5 iterations are not enough for strong distortion."""
+def undistort_points(
+    pts: np.ndarray, k: np.ndarray, d: np.ndarray | None, p: np.ndarray | None = None
+) -> np.ndarray:
+    """Distorted image points.
+
+    Ideal points (``p`` = camera matrix of the result, None = normalised). Iterates to convergence
+    – the default 5 iterations are not enough for strong distortion.
+    """
     src = pts.reshape(-1, 1, 2).astype(np.float64)
     crit = (cv2.TERM_CRITERIA_COUNT | cv2.TERM_CRITERIA_EPS, 60, 1e-10)
-    iterate = getattr(cv2, "undistortPointsIter", None)  # OpenCV 4; OpenCV 5 takes the criteria directly
+    # OpenCV 4; OpenCV 5 takes the criteria directly
+    iterate = getattr(cv2, "undistortPointsIter", None)
     if iterate is not None:
         out = iterate(src, k, d, None, p, crit)
     else:
@@ -127,7 +137,10 @@ class LensModel:
 
 
 class FrameCorrection:
-    """Flat field + lens undistortion for every camera frame, and the scale; stored in ``folder``."""
+    """Flat field + lens undistortion for every camera frame, and the scale.
+
+    Stored in ``folder``.
+    """
 
     def __init__(self, folder: str | Path):
         self.folder = Path(folder)
@@ -154,7 +167,11 @@ class FrameCorrection:
         return {
             "lens": None
             if self.lens is None
-            else {"rms_px": round(self.lens.rms_px, 3), "views": self.lens.views, "size": list(self.lens.size)},
+            else {
+                "rms_px": round(self.lens.rms_px, 3),
+                "views": self.lens.views,
+                "size": list(self.lens.size),
+            },
             "flat": self.flat is not None,
             "mm_per_px": self.mm_per_px,
             "created": self.created,
@@ -166,7 +183,9 @@ class FrameCorrection:
             return "Camera calibration: none (Setup → Camera calibration)"
         parts = []
         if self.lens is not None:
-            parts.append(f"lens corrected (error {self.lens.rms_px:.2f} px, {self.lens.views} views)")
+            parts.append(
+                f"lens corrected (error {self.lens.rms_px:.2f} px, {self.lens.views} views)"
+            )
         if self.flat is not None:
             parts.append("flat field")
         if self.mm_per_px:
@@ -182,7 +201,13 @@ class FrameCorrection:
         if self.lens is not None and tuple(self.lens.size) == (frame.shape[1], frame.shape[0]):
             if self._maps is None:
                 self._maps = self.lens.maps()
-            out = cv2.remap(out, self._maps[0], self._maps[1], cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+            out = cv2.remap(
+                out,
+                self._maps[0],
+                self._maps[1],
+                cv2.INTER_LINEAR,
+                borderMode=cv2.BORDER_REPLICATE,
+            )
         return out
 
     # ---- storage
@@ -206,7 +231,11 @@ class FrameCorrection:
         """Writes the calibration; every change gets a new stamp."""
         self.folder.mkdir(parents=True, exist_ok=True)
         self.created = datetime.now().isoformat(timespec="seconds")
-        data = {"created": self.created, "lens": asdict(self.lens) if self.lens else None, "mm_per_px": self.mm_per_px}
+        data = {
+            "created": self.created,
+            "lens": asdict(self.lens) if self.lens else None,
+            "mm_per_px": self.mm_per_px,
+        }
         (self.folder / "calibration.json").write_text(json.dumps(data, indent=2), encoding="utf-8")
         flat = self.folder / "flat.npz"
         if self.flat is not None:
@@ -229,13 +258,17 @@ def _apply_gain(frame: np.ndarray, gain: np.ndarray) -> np.ndarray:
 
 # ------------------------------------------------------------------ computing a calibration
 def lens_from_views(
-    views: list[np.ndarray], size: tuple[int, int], pattern: tuple[int, int] = PATTERN, square_mm: float = SQUARE_MM
+    views: list[np.ndarray],
+    size: tuple[int, int],
+    pattern: tuple[int, int] = PATTERN,
+    square_mm: float = SQUARE_MM,
 ) -> LensModel:
     """Lens model from the board corners of several views (``find_board`` results)."""
     if len(views) < MIN_VIEWS:
         raise ValueError(f"At least {MIN_VIEWS} board pictures are needed (now {len(views)}).")
     obj = [board_points(pattern, square_mm)] * len(views)
-    # k3 fixed: with k1, k2 a webcam lens is described well, and the model does not run wild in image
+    # k3 fixed: with k1, k2 a webcam lens is described well, and the model does not run wild in
+    # image
     # corners the board never reached
     rms, k, d, _, _ = cv2.calibrateCamera(obj, views, size, None, None, flags=cv2.CALIB_FIX_K3)
     nk, _ = cv2.getOptimalNewCameraMatrix(k, d, size, 0, size)  # alpha 0: no black border
@@ -250,8 +283,10 @@ def lens_from_views(
 
 
 def coverage(views: list[np.ndarray], size: tuple[int, int]) -> float:
-    """Share of the image (6 × 6 grid) in which board corners were seen – the lens model is only
-    reliable where the board has been."""
+    """Share of the image (6 × 6 grid) in which board corners were seen.
+
+    The lens model is only reliable where the board has been.
+    """
     seen = np.zeros((GRID, GRID), bool)
     for v in views:
         p = v.reshape(-1, 2)
@@ -262,10 +297,17 @@ def coverage(views: list[np.ndarray], size: tuple[int, int]) -> float:
 
 
 def scale_from_board(
-    corners: np.ndarray, lens: LensModel | None, pattern: tuple[int, int] = PATTERN, square_mm: float = SQUARE_MM
+    corners: np.ndarray,
+    lens: LensModel | None,
+    pattern: tuple[int, int] = PATTERN,
+    square_mm: float = SQUARE_MM,
 ) -> float:
     """Millimetres per pixel from a board lying flat on the belt (corners in the RAW frame)."""
-    pts = lens.undistort_points(corners) if lens is not None else corners.reshape(-1, 2).astype(np.float64)
+    pts = (
+        lens.undistort_points(corners)
+        if lens is not None
+        else corners.reshape(-1, 2).astype(np.float64)
+    )
     grid = pts.reshape(pattern[1], pattern[0], 2)
     steps = np.concatenate(
         [
@@ -280,7 +322,9 @@ def flat_from_frames(frames: list[np.ndarray]) -> np.ndarray:
     """Gain per pixel from pictures of a white sheet filling the image (brightest place = 1.0)."""
     mean = np.mean(np.stack(frames).astype(np.float32), axis=0)
     if float(np.mean(mean >= CLIPPED)) > 0.01:
-        raise ValueError("The white sheet is overexposed – lower the exposure or the light and try again.")
+        raise ValueError(
+            "The white sheet is overexposed – lower the exposure or the light and try again."
+        )
     h, w = mean.shape[:2]
     small = cv2.resize(mean, (64, max(8, round(64 * h / w))), interpolation=cv2.INTER_AREA)
     small = cv2.GaussianBlur(small, (0, 0), 1.0)  # removes paper texture, keeps the vignetting
@@ -288,7 +332,9 @@ def flat_from_frames(frames: list[np.ndarray]) -> np.ndarray:
     lum = smooth.mean(axis=2, keepdims=True) if smooth.ndim == 3 else smooth[..., None]
     if float(np.min(lum)) < 20:
         raise ValueError("The white sheet is too dark or does not fill the image.")
-    gain: np.ndarray = np.clip(float(np.percentile(lum, 99)) / lum, 1.0, MAX_FLAT_GAIN).astype(np.float32)
+    gain: np.ndarray = np.clip(float(np.percentile(lum, 99)) / lum, 1.0, MAX_FLAT_GAIN).astype(
+        np.float32
+    )
     return gain
 
 
@@ -317,13 +363,18 @@ class CalibrationSession:
         return {
             "views": len(self.views),
             "needed": MIN_VIEWS,
-            "coverage": round(coverage(self.views, self.size), 2) if self.size and self.views else 0.0,
+            "coverage": round(coverage(self.views, self.size), 2)
+            if self.size and self.views
+            else 0.0,
         }
 
 
 class Calibrator:
-    """The calibration steps of the setup area: board pictures → lens model, board flat on the belt →
-    scale, white sheet → flat field. Applies the result to the camera (USB camera: before the zoom)."""
+    """The calibration steps of the setup area.
+
+    Board pictures → lens model, board flat on the belt → scale, white sheet → flat field. Applies
+    the result to the camera (USB camera: before the zoom).
+    """
 
     def __init__(
         self,
@@ -360,7 +411,8 @@ class Calibrator:
         self.last_view = self.session.add(self._raw())
         if not self.last_view:
             raise ValueError(
-                "Checkerboard not found – the whole board must be visible, sharp and evenly lit (no reflections)."
+                "Checkerboard not found – the whole board must be visible, sharp and evenly lit "
+                "(no reflections)."
             )
         return self.state()
 
@@ -372,12 +424,21 @@ class Calibrator:
             raise ValueError("No board pictures yet.")
         lens = lens_from_views(s.views, s.size, s.pattern, float(square_mm))
         if coverage(s.views, s.size) < 0.6:
-            self.log("warn", "The board pictures cover only part of the image – the edges may be less exact.")
+            self.log(
+                "warn",
+                "The board pictures cover only part of the image – the edges may be less exact.",
+            )
         self.correction.lens = lens
         if self.correction.mm_per_px:  # the scale was measured on the uncorrected image
             self.correction.mm_per_px = None
-            self.log("warn", "Measure the scale again (board flat on the belt) – the lens correction changes it.")
-        self._saved(f"Lens calibrated from {lens.views} pictures, remaining error {lens.rms_px:.2f} px.")
+            self.log(
+                "warn",
+                "Measure the scale again (board flat on the belt) – the lens correction changes "
+                "it.",
+            )
+        self._saved(
+            f"Lens calibrated from {lens.views} pictures, remaining error {lens.rms_px:.2f} px."
+        )
         self.session = CalibrationSession()
         return self.state()
 
@@ -387,8 +448,12 @@ class Calibrator:
         frame = self._raw()
         corners = find_board(_gray(frame), self.session.pattern)
         if corners is None:
-            raise ValueError("Checkerboard not found – lay it flat on the belt, completely in the picture.")
-        self.correction.mm_per_px = scale_from_board(corners, self.correction.lens, self.session.pattern, square_mm)
+            raise ValueError(
+                "Checkerboard not found – lay it flat on the belt, completely in the picture."
+            )
+        self.correction.mm_per_px = scale_from_board(
+            corners, self.correction.lens, self.session.pattern, square_mm
+        )
         self._saved(f"Scale measured: {self.correction.mm_per_px:.4f} mm per camera pixel.")
         return self.state()
 
@@ -396,16 +461,22 @@ class Calibrator:
         """White sheet filling the picture → brightness correction (vignetting)."""
         self._require()
         cam = self.camera
-        before = getattr(cam, "exposure", None)  # (µs, gain) set by the camera setup, restored afterwards
+        # (µs, gain) set by the camera setup, restored afterwards
+        before = getattr(cam, "exposure", None)
         exposure = before or (4000, 1.0)
         try:
-            for attempt in range(5):  # a white sheet is much brighter than a part: shorten the exposure
+            # a white sheet is much brighter than a part: shorten the exposure
+            for attempt in range(5):
                 frames = [self._raw() for _ in range(8)]
                 try:
                     self.correction.flat = flat_from_frames(frames)
                     break
                 except ValueError as e:
-                    if "overexposed" not in str(e) or attempt == 4 or not getattr(cam, "can_control", False):
+                    if (
+                        "overexposed" not in str(e)
+                        or attempt == 4
+                        or not getattr(cam, "can_control", False)
+                    ):
                         raise
                     exposure = (max(1, exposure[0] // 2), exposure[1])
                     cam.set_exposure(*exposure)
@@ -428,12 +499,16 @@ class Calibrator:
             c.mm_per_px = None
         if what == "all":
             self.session = CalibrationSession()
-        self._saved("Camera calibration removed." if what == "all" else f"Calibration ({what}) removed.")
+        self._saved(
+            "Camera calibration removed." if what == "all" else f"Calibration ({what}) removed."
+        )
         return self.state()
 
     def _saved(self, text: str) -> None:
         self.correction.save()
-        self.log("ok", text + " Teach the part types in again – they were taught with the old images.")
+        self.log(
+            "ok", text + " Teach the part types in again – they were taught with the old images."
+        )
         if self.on_change is not None:
             self.on_change()
 

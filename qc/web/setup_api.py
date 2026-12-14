@@ -1,6 +1,9 @@
-"""Setup level (PIN): sensitivity, training report, model updates (continuous improvement), delete
-models, per-part tuning, focus assistant, counters, archives, simulator. Every route of this blueprint
-requires an unlocked setup session."""
+"""Setup level (PIN).
+
+Sensitivity, training report, model updates (continuous improvement), delete models, per-part
+tuning, focus assistant, counters, archives, simulator. Every route of this blueprint requires an
+unlocked setup session.
+"""
 
 from __future__ import annotations
 
@@ -120,7 +123,9 @@ def calibration(action: str) -> ResponseReturnValue:
         except (TypeError, ValueError):
             raise ValueError("Square size must be a number (mm).") from None
         if not 2.0 <= kw["square_mm"] <= 200.0:
-            raise ValueError("Square size must be between 2 and 200 mm – measure one square of the print.")
+            raise ValueError(
+                "Square size must be between 2 and 200 mm – measure one square of the print."
+            )
     if action == "remove":
         kw["what"] = str(d.get("what", "all"))
     return ok(calibration=system().calibration(action, **kw))
@@ -175,7 +180,10 @@ def sim() -> ResponseReturnValue:
     d = body()
     rate = d.get("defect_rate")
     system().set_sim(
-        d.get("lighting"), float(rate) if rate is not None else None, d.get("part_type"), d.get("any_angle")
+        d.get("lighting"),
+        float(rate) if rate is not None else None,
+        d.get("part_type"),
+        d.get("any_angle"),
     )
     return ok()
 
@@ -189,12 +197,17 @@ def _experiments_dir() -> Path:
 def tuning_get(slug: str) -> ResponseReturnValue:
     """Tunable settings of a part type and its experiment log."""
     model = system().get_model(slug)
-    return ok(tuning=tuning.payload(model), experiments=tuning.read_experiments(_experiments_dir(), slug))
+    return ok(
+        tuning=tuning.payload(model), experiments=tuning.read_experiments(_experiments_dir(), slug)
+    )
 
 
 @bp.post("/models/<slug>/tuning")
 def tuning_set(slug: str) -> ResponseReturnValue:
-    """Changes settings of a part type; ``save_to_config`` also stores the recipe in config.json."""
+    """Changes settings of a part type.
+
+    ``save_to_config`` also stores the recipe in config.json.
+    """
     values = body()
     save = bool(values.pop("save_to_config", False))
     model, retrained, changed = system().tune_model(slug, values, save)

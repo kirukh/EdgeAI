@@ -41,8 +41,10 @@ FULL = (0.0, 0.0, 1.0, 1.0)  # crop as fractions of the sensor: x, y, w, h
 # ------------------------------------------------------------------ exposure
 def bright_level(frame: np.ndarray, contour: np.ndarray | None, scale: float = 1.0) -> float:
     """99.5th percentile of the brightest colour channel on the part and around it.
-    Using the region (not the whole image) keeps belt reflections elsewhere out of it;
-    including the surroundings makes it work for backlight (bright background) too."""
+
+    Using the region (not the whole image) keeps belt reflections elsewhere out of it; including
+    the surroundings makes it work for backlight (bright background) too.
+    """
     img = frame.max(axis=2) if frame.ndim == 3 else frame
     if contour is not None:
         x, y, w, h = cv2.boundingRect((contour.astype(np.float32) * scale).astype(np.int32))
@@ -53,9 +55,13 @@ def bright_level(frame: np.ndarray, contour: np.ndarray | None, scale: float = 1
     return float(np.percentile(img, 99.5))
 
 
-def next_exposure(exposure_us: float, gain: float, level: float, cfg: AutoSetupConfig) -> tuple[int, float, bool]:
+def next_exposure(
+    exposure_us: float, gain: float, level: float, cfg: AutoSetupConfig
+) -> tuple[int, float, bool]:
     """One step of the exposure control (the sensor is linear: brightness ∝ exposure × gain).
-    Returns (exposure, gain, converged)."""
+
+    Returns (exposure, gain, converged).
+    """
     if level >= 254.0:  # clipped → the true level is unknown, halve
         product = exposure_us * gain * 0.5
         done = False
@@ -66,12 +72,17 @@ def next_exposure(exposure_us: float, gain: float, level: float, cfg: AutoSetupC
     return (*split_exposure(product, cfg.max_exposure_us, cfg), done)
 
 
-def split_exposure(product: float, max_exposure_us: float, cfg: AutoSetupConfig) -> tuple[int, float]:
-    """Exposure × gain product → (exposure, gain): exposure first (no noise), gain only above the limit.
+def split_exposure(
+    product: float, max_exposure_us: float, cfg: AutoSetupConfig
+) -> tuple[int, float]:
+    """Exposure × gain product → (exposure, gain).
 
-    With ``flicker_free_hz`` the exposure is a whole multiple of the lamp flicker period (half a mains
-    period) whenever the limit allows one period; the gain makes up the difference (also downwards,
-    to ``min_gain``)."""
+    Exposure first (no noise), gain only above the limit.
+
+    With ``flicker_free_hz`` the exposure is a whole multiple of the lamp flicker period (half a
+    mains period) whenever the limit allows one period; the gain makes up the difference (also
+    downwards, to ``min_gain``).
+    """
     e = float(np.clip(product, cfg.min_exposure_us, max_exposure_us))
     if cfg.flicker_free_hz:
         period = 1e6 / (2 * cfg.flicker_free_hz)
@@ -83,8 +94,11 @@ def split_exposure(product: float, max_exposure_us: float, cfg: AutoSetupConfig)
 
 # ------------------------------------------------------------------ sharpness
 def edge_width(gray: np.ndarray, contour: np.ndarray, n: int = 72, half: int = 7) -> float | None:
-    """Median 10–90 % rise distance (px) across the part outline – an absolute sharpness
-    measure that does not depend on the scene (≈ 1–1.5 px for a sharp image, ≥ 3 px blurry)."""
+    """Median 10–90 % rise distance (px) across the part outline.
+
+    An absolute sharpness measure that does not depend on the scene (≈ 1–1.5 px for a sharp image,
+    ≥ 3 px blurry).
+    """
     c = contour.reshape(-1, 2).astype(np.float32)
     if len(c) < 20:
         return None
@@ -121,13 +135,17 @@ def edge_width(gray: np.ndarray, contour: np.ndarray, n: int = 72, half: int = 7
 
 # ------------------------------------------------------------------ crop / zoom
 def part_extent(contour: np.ndarray) -> tuple[float, float, float]:
-    """(cx, cy, diameter) of the smallest circle around the part, in pixels – rotation-invariant
-    size, because the part may arrive in any rotation."""
+    """(cx, cy, diameter) of the smallest circle around the part, in pixels.
+
+    Rotation-invariant size, because the part may arrive in any rotation.
+    """
     (cx, cy), r = cv2.minEnclosingCircle(contour.reshape(-1, 1, 2).astype(np.float32))
     return float(cx), float(cy), 2.0 * float(r)
 
 
-def to_sensor(u: float, v: float, out_size: tuple[int, int], crop: Sequence[float]) -> tuple[float, float]:
+def to_sensor(
+    u: float, v: float, out_size: tuple[int, int], crop: Sequence[float]
+) -> tuple[float, float]:
     """Pixel in the output image → position as a fraction of the full sensor."""
     x, y, w, h = crop
     return x + u / out_size[0] * w, y + v / out_size[1] * h
@@ -136,9 +154,14 @@ def to_sensor(u: float, v: float, out_size: tuple[int, int], crop: Sequence[floa
 def crop_for_path(
     center: tuple[float, float], diameter: tuple[float, float], axis: str, cfg: AutoSetupConfig
 ) -> tuple[tuple[float, float, float, float], float]:
-    """Sensor crop (x, y, w, h as fractions) for a part of the given diameter (as fraction of the
-    sensor width, height) travelling along ``axis`` through ``center``. Same aspect ratio as the
-    sensor (w == h as fractions) → square pixels. Returns (crop, zoom)."""
+    """Sensor crop for a part of the given diameter travelling along ``axis`` through ``center``.
+
+    ``diameter`` is a fraction of the sensor width and height. The crop keeps the sensor's aspect
+    ratio (w == h as fractions), so the pixels stay square.
+
+    Returns:
+        (crop as x, y, w, h fractions of the sensor, zoom factor)
+    """
     dw, dh = diameter
     along, across = cfg.margin_along, cfg.margin_across
     f = max(along * dw, across * dh) if axis == "x" else max(across * dw, along * dh)
@@ -150,7 +173,9 @@ def crop_for_path(
 
 def path_from_track(points: list[tuple[float, float, float]]) -> dict[str, Any] | None:
     """Belt direction and speed from the centroid track of one passing part.
-    ``points`` = (time s, x, y) in sensor fractions. Returns None if the part did not move."""
+
+    ``points`` = (time s, x, y) in sensor fractions. Returns None if the part did not move.
+    """
     if len(points) < 3:
         return None
     p = np.asarray(points, np.float64)

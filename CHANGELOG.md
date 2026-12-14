@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.10.2 – code clean-up (2026-12-14)
+
+- Project paused: the preset configs, the optimisation-lab docs and its workflow are removed; `config.example.json`
+  is the only template.
+- Fixed: `tuning_profiles` in `config.py` was commented out by a stray `\n` (per-part profiles were rejected);
+  `set_fps` of the Pi camera sat in the camera base class; `qc archive` without results ended with a traceback.
+- `detection_blur` and the frame rate are validated in one place (`AppConfig.validate`, `camera.check_fps`);
+  saving the config checks that the value was really written.
+- Tuning Lab: logic moved from the web route into `qc/tuning.py` (validates every value before changing anything),
+  routes now in `setup_api.py`; the unused experiment DELETE route is gone; UI texts in English.
+- Synthetic data: camera effects (motion blur, defocus, glare) bundled in `CameraEffects`, one `random_shot` for
+  the generator and the evaluation.
+- Dead code removed (write-only counters, unused parameters, redundant checks).
+- Code standard: PEP 8 via `ruff format` (99 characters) and an extended `ruff check` rule set, PEP 257 docstrings
+  in the Google convention, `mypy --strict` – applied to every file.
+
 ## 2.10.1 (2026-12-01)
 
 - Charts sheet: the chart of the last parts in order is removed – the totals (results per part type, defect types)
