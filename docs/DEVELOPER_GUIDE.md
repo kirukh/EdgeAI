@@ -271,6 +271,9 @@ Develop on the laptop with the simulator; copy to the Pi only for camera, timing
 
 ## 9. Open tasks and ideas
 
+The most important ones in short – the full list with effort estimates, technical debt and thesis topics is in the
+[outlook](OUTLOOK.md).
+
 1. **Measure the accuracy on real parts** (most important). Collect labelled photos (`test/ok`, `test/nok/<defect>`)
    from the real set-up, including borderline defects, and run `qc evaluate --train <good> --test <test>`. The 100 %
    detection rates in the README are synthetic and only show that the pipeline works.

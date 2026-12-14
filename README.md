@@ -12,11 +12,12 @@ comparison and unsupervised machine learning; for NOK parts the defect is named 
 | **README** (this file) | What the system does and how it works |
 | [**Installation guide**](docs/INSTALL.md) | Step by step from a new Raspberry Pi (or a laptop) to the first inspected part – no previous knowledge needed |
 | [**Developer guide**](docs/DEVELOPER_GUIDE.md) | How the code is organised, how the project developed, how to change it safely |
+| [**Outlook**](docs/OUTLOOK.md) | Where the project can go next: validation, production readiness, better inspection, ideas for theses |
 | [**CHANGELOG**](CHANGELOG.md) | Every version with its changes and measurements |
 
 **Status:** version 2.10.2 – the project is paused (December 2026). Developed and tested with a built-in simulator,
 synthetic parts and two Raspberry Pi set-ups (Pi 3 + Camera Module v2, Pi 5 + Logitech C310). The accuracy on real
-parts at a real conveyor has not been measured yet – see the developer guide, *Open tasks*.
+parts at a real conveyor has not been measured yet – see the [outlook](docs/OUTLOOK.md).
 
 ## Two levels of operation
 
@@ -487,7 +488,7 @@ a message that names the entry. Start with another file: `qc --config other.json
 main.py                    entry point (python main.py …) – the commands are in qc/cli.py
 config.example.json        every setting with its default – template for config.json
 pyproject.toml             dependencies and tool settings (pytest, coverage, ruff, mypy)
-docs/                      INSTALL.md (installation guide), DEVELOPER_GUIDE.md, screenshots
+docs/                      INSTALL.md (installation guide), DEVELOPER_GUIDE.md, OUTLOOK.md, screenshots
 .github/workflows/ci.yml   CI: format, lint, types and tests on every push to main and every pull request
 qc/config.py               all parameters (dataclasses, overridable via config.json, validated)
 qc/camera.py               camera interface, Pi camera, image folder, simulator
