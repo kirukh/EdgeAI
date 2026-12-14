@@ -314,7 +314,10 @@ class AppConfig:
     autosetup: AutoSetupConfig = field(default_factory=AutoSetupConfig)
     lcd: LCDConfig = field(default_factory=LCDConfig)
     target_reference_count: int = 15
-    # Optional per-part tuning recipes mirrored from the browser Tuning Lab.\n    # Model metadata remains the runtime source of truth; this makes recipes portable.\n    tuning_profiles: dict[str, dict[str, Any]] = field(default_factory=dict)\n    # Sections of older versions that were found in the file and ignored (logged at start-up)
+    # Optional per-part tuning recipes mirrored from the browser Tuning Lab.
+    # Model metadata remains the runtime source of truth; this makes recipes portable.
+    tuning_profiles: dict[str, dict[str, Any]] = field(default_factory=dict)
+    # Sections of older versions that were found in the file and ignored (logged at start-up)
     ignored: list[str] = field(default_factory=list, repr=False)
     # File the configuration was loaded from – settings changed in the UI are written back there
     path: str = field(default="", repr=False)
@@ -327,7 +330,11 @@ class AppConfig:
         return d
 
     def persist(self, section: str, key: str, value: Any) -> bool:
-        """Writes one setting into the config file (all other entries are kept). False without a file."""
+        """Writes one setting into the config file and reads it back to verify it.
+
+        All other entries of the file are kept. Returns False if no file is loaded; OSError if
+        the file could not be written or does not hold the value afterwards.
+        """
         if not self.path:
             return False
         p = Path(self.path)
@@ -335,7 +342,9 @@ class AppConfig:
         data.setdefault(section, {})[key] = value
         tmp = p.with_name(p.name + ".tmp")
         tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-        os.replace(tmp, p)
+        os.replace(tmp, p)  # atomic: a crash never leaves half a config file
+        if json.loads(p.read_text(encoding="utf-8")).get(section, {}).get(key) != value:
+            raise OSError(f"{p}: {section}.{key} was not saved correctly")
         return True
 
     @classmethod
@@ -391,6 +400,11 @@ class AppConfig:
         at_least("localization.work_width", self.localization.work_width, 160)
         one_of("localization.rotation_search", self.localization.rotation_search, ("full", "flip", "off"))
         one_of("localization.ecc_datum", self.localization.ecc_datum, ("auto", "outline", "all"))
+        if not valid_detection_blur(self.localization.detection_blur):
+            errors.append(
+                f"localization.detection_blur = {self.localization.detection_blur!r} – must be 0 (off) "
+                "or an odd kernel size from 3 to 31"
+            )
         one_of("camera.usb_format", self.camera.usb_format, ("MJPG", "YUYV"))
         one_of("camera.power_line_hz", self.camera.power_line_hz, (0, 50, 60))
         one_of("trigger.axis", self.trigger.axis, ("x", "y"))
@@ -421,6 +435,11 @@ class AppConfig:
             errors.append(f"autosetup.min_gain = {self.autosetup.min_gain!r} – must be > 0 and ≤ autosetup.max_gain")
         if errors:
             raise ConfigError("Configuration error(s):\n  - " + "\n  - ".join(errors))
+
+
+def valid_detection_blur(value: object) -> bool:
+    """0 (no blur) or an odd Gaussian kernel size from 3 to 31."""
+    return isinstance(value, int) and (value == 0 or (3 <= value <= 31 and value % 2 == 1))
 
 
 class ConfigError(ValueError):

@@ -45,7 +45,8 @@ def _scharr(a: AlignedPart) -> np.ndarray:
     n = np.clip(a.norm, 0, 1.5).astype(np.float32)
     gx = cv2.Scharr(n, cv2.CV_32F, 1, 0)
     gy = cv2.Scharr(n, cv2.CV_32F, 0, 1)
-    return np.clip(cv2.magnitude(gx, gy) / 8.0, 0, 1)
+    out: np.ndarray = np.clip(cv2.magnitude(gx, gy) / 8.0, 0, 1)  # Scharr weights are 4× Sobel's
+    return out
 
 
 def _canny(a: AlignedPart) -> np.ndarray:

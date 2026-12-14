@@ -331,7 +331,7 @@ class GeometryMethod(Method):
         score = max(worst, outline_worst, presence)
         res = MethodResult(self.name, bool(score < 1.0 and not defects), float(score), defects)
         blind = {e for e, d in zip(un_e, missing, strict=True) if d.kind == "BLIND_HOLE"}
-        res.measurements = self._measurements(s, holes, pairs, moved, un_e, blind, un_d, sens, mm_per_px)
+        res.measurements = self._measurements(s, holes, pairs, moved, blind, un_d, sens, mm_per_px)
         return res
 
     def _measurements(
@@ -340,7 +340,6 @@ class GeometryMethod(Method):
         holes: list[Hole],
         pairs: list[tuple[int, int]],
         moved: list[tuple[int, int]],
-        missing: list[int],
         blind: set[int],
         extra: list[int],
         sens: float,

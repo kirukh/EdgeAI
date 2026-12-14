@@ -37,10 +37,10 @@ import cv2
 import numpy as np
 
 from . import archive as qa
-from . import charts
+from . import charts, tuning
 from .alignment import resize_to_width
 from .calibration import Calibrator
-from .camera import CameraSource, FolderSource, SimulatorSource, open_camera
+from .camera import CameraSource, FolderSource, SimulatorSource, check_fps, open_camera
 from .camera_setup import CameraSetup
 from .config import AppConfig
 from .database import Database
@@ -103,7 +103,6 @@ class QCSystem:
         self.db = Database(cfg.storage.database) if cfg.storage.database else None
         self.results = ResultStore(cfg.storage, cfg.localization.work_width, self.db)
         self.drift = DriftMonitor(cfg.drift)
-        self.cam = CameraSetup(camera, cfg, self.trigger, self.log, self._wait_frames, lambda: self.last_raw)
         self.preview_jpeg: bytes | None = None
         self.last_frame: np.ndarray | None = None
         self.last_raw: np.ndarray | None = None
@@ -111,7 +110,7 @@ class QCSystem:
         self._frame_seq = 0
         self._frame_cv = threading.Condition()
         self._stop = threading.Event()
-        self._camera_paused = threading.Event()
+        self._camera_lock = threading.Lock()  # held while a frame is read and while the camera is replaced
         self._manual = threading.Event()
         self._threads: list[threading.Thread] = []
         self._jobs: queue.Queue[tuple[list[np.ndarray], bool]] = queue.Queue(maxsize=QUEUE_PARTS)
@@ -129,10 +128,7 @@ class QCSystem:
             else f'LCD display: off – switch it on in {cfg.path or "config.json"}:  "lcd": {{"enabled": true}}',
         )
         self.lcd.ready(self.part_count)
-        self.calib = Calibrator(
-            camera, Path(cfg.storage.models_dir).parent / "calibration", self.log, self._wait_frames, self._calibrated
-        )
-        self._calibrated()
+        self._attach_camera(camera)
         if self.calib.supported:
             self.log("info", self.calib.correction.describe())
         for section in cfg.ignored:
@@ -144,6 +140,14 @@ class QCSystem:
             f"System started – camera: {camera.name}"
             + (f", {cfg.camera.mm_per_px} mm/px" if cfg.camera.mm_per_px else ""),
         )
+
+    def _attach_camera(self, camera: CameraSource) -> None:
+        """Uses ``camera`` for capturing, the automatic camera setup and the camera calibration."""
+        self.camera = camera
+        self.cam = CameraSetup(camera, self.cfg, self.trigger, self.log, self._wait_frames, lambda: self.last_raw)
+        calibration_dir = Path(self.cfg.storage.models_dir).parent / "calibration"
+        self.calib = Calibrator(camera, calibration_dir, self.log, self._wait_frames, self._calibrated)
+        self._calibrated()
 
     def _calibrated(self) -> None:
         """The camera calibration changed: scale of the working image from the measured scale."""
@@ -219,7 +223,8 @@ class QCSystem:
         self.camera.close()
 
     def _read(self) -> np.ndarray | None:
-        raw = self.camera.read()
+        with self._camera_lock:
+            raw = self.camera.read()
         if raw is not None:
             self.last_raw = raw
         return raw
@@ -232,9 +237,6 @@ class QCSystem:
     def _camera_loop(self) -> None:
         t_fps, n, last_preview = time.time(), 0, 0.0
         while not self._stop.is_set():
-            if self._camera_paused.is_set():
-                time.sleep(0.01)
-                continue
             frame = self._read()
             if frame is None:
                 time.sleep(0.05)
@@ -448,67 +450,40 @@ class QCSystem:
         if model is not None:
             self.log("warn", f"If the camera was turned: teach “{model.name}” in again (references, zoom).")
 
-    def set_fps(self, fps: float, save: bool = False) -> dict[str, Any]:
-        """Change camera FPS, optionally save it, verify the saved config and restart the camera."""
-        fps = float(fps)
-        if not 1.0 <= fps <= 60.0:
-            raise ValueError("Camera FPS must be between 1 and 60.")
+    def set_fps(self, fps: Any, save: bool = False) -> dict[str, Any]:
+        """Changes the camera's target frame rate live; ``save`` also writes it into config.json
+        and re-opens the camera with it, as a restart of ``qc web`` would."""
+        fps = check_fps(fps)
         with self.lock:
             self._require_idle()
             self.camera.set_fps(fps)
             self.cfg.camera.fps = fps
         saved = False
-        verified = False
         if save:
             try:
                 saved = self.cfg.persist("camera", "fps", fps)
-                if saved:
-                    disk_cfg = AppConfig.load(self.cfg.path)
-                    verified = float(disk_cfg.camera.fps) == fps
-                    if not verified:
-                        raise ValueError(
-                            f"config.json verification failed: expected {fps:g} fps, found {disk_cfg.camera.fps:g}."
-                        )
-                    self.cfg.camera.fps = float(disk_cfg.camera.fps)
-                    self.restart_camera_from_config()
             except OSError as e:
                 self.log("warn", f"Camera FPS changed live but could not be saved: {e}")
-        self.log(
-            "ok",
-            f"Camera target: {fps:g} fps"
-            + (" – config saved and verified; camera restarted." if save and saved and verified else "."),
-        )
-        return {"saved": saved, "verified": verified, "restarted": bool(save and saved and verified)}
+            if saved:
+                self.restart_camera()
+        self.log("ok", f"Camera target: {fps:g} fps" + (" – saved in config.json, camera restarted." if saved else "."))
+        return {"saved": saved, "restarted": saved}
 
-    def restart_camera_from_config(self) -> None:
-        """Re-open the physical camera from the current config without restarting the web server."""
+    def restart_camera(self) -> None:
+        """Closes the camera and opens it again with the current settings (web server keeps running)."""
         with self.lock:
             self._require_idle()
-            self._camera_paused.set()
-            old = self.camera
-            try:
-                old.close()
-                camera = open_camera(self.cfg.camera)
-            except Exception:
-                self._camera_paused.clear()
-                self.log("error", "Camera restart failed; the previous camera was closed.")
-                raise
-            self.camera = camera
-            self._camera_paused.clear()
-            self.cam = CameraSetup(
-                camera, self.cfg, self.trigger, self.log, self._wait_frames, lambda: self.last_raw
-            )
-            self.calib = Calibrator(
-                camera,
-                Path(self.cfg.storage.models_dir).parent / "calibration",
-                self.log,
-                self._wait_frames,
-                self._calibrated,
-            )
-            self._calibrated()
+            with self._camera_lock:  # the camera thread is not inside read() while the camera changes
+                self.camera.close()
+                try:
+                    camera = open_camera(self.cfg.camera)
+                except Exception:
+                    self.log("error", "Camera restart failed – the camera is closed; restart qc web.")
+                    raise
+                self._attach_camera(camera)
             if self.model is not None:
                 self.cam.apply(self.model.camera_profile, force=True)
-            self.log("ok", f"Camera restarted from config: {camera.name}")
+        self.log("ok", f"Camera restarted: {camera.name}")
 
     def set_trigger_mode(self, mode: str) -> None:
         """When the image is taken: "pass" = as the part crosses the image centre (continuous belt),
@@ -704,16 +679,68 @@ class QCSystem:
             self.models.delete(slug)
         self.log("info", f"Model “{slug}” deleted.")
 
+    def _model(self, slug: str) -> QCModel:
+        """The part type ``slug``: the active model, or loaded from its folder (call under the lock)."""
+        if self.model is not None and self.model.slug == slug:
+            return self.model
+        return self.models.load(slug)
+
     def set_sensitivity(self, slug: str, values: dict[str, float]) -> dict[str, float]:
         """Changes the sensitivity per method of a part type and saves it; returns the new values."""
-        path = self.models.path(slug)
+        self.models.path(slug)  # "Model not found" before taking the lock
         with self.lock:
-            model = self.model if self.model is not None and self.model.slug == slug else QCModel.load(path)
+            model = self._model(slug)
             model.set_sensitivity(values)
         self.log(
             "info", f"Sensitivity of “{model.name}”: " + ", ".join(f"{k} ×{v:g}" for k, v in model.sensitivity.items())
         )
         return model.sensitivity
+
+    def get_model(self, slug: str) -> QCModel:
+        """The part type ``slug`` – the active instance if it is the active one."""
+        with self.lock:
+            return self._model(slug)
+
+    def tune_model(self, slug: str, values: dict[str, Any], save: bool = False) -> tuple[QCModel, bool, list[str]]:
+        """Tuning Lab: changes settings of a part type (see tuning.py) and saves the model.
+
+        Settings that change what was learned retrain it from its references as a new version (the
+        previous one stays restorable). ``save`` also stores the recipe in config.json (``tuning_profiles``).
+
+        Returns:
+            (the changed model, was it retrained?, names of the changed settings)
+        """
+        if save and not self.cfg.path:
+            raise ValueError("No config.json is loaded; the recipe can only be applied live.")
+        with self.lock:
+            self._require_idle()
+            model = self._model(slug)
+            retrained, changed = tuning.apply_values(model, values)
+            if retrained:
+                model = tuning.retrain(model)
+                self.models.save(model, keep_previous=True)
+            else:
+                model.save_meta()
+            if self.model is not None and self.model.slug == slug:
+                self._set_model(model)
+            if save:
+                recipe = tuning.settings(model)
+                try:
+                    self.cfg.persist("tuning_profiles", slug, recipe)
+                except OSError as e:
+                    raise ValueError(f"The recipe is active but could not be saved in config.json: {e}") from e
+                self.cfg.tuning_profiles[slug] = recipe
+        if changed or save:
+            what = ", ".join(changed) or "no change"
+            self.log("info", f"Tuning of “{model.name}” {'saved' if save else 'applied'}: {what}")
+        return model, retrained, changed
+
+    def apply_saved_tuning(self, slug: str) -> tuple[QCModel, bool, list[str]]:
+        """Applies the recipe of part type ``slug`` that is stored in config.json."""
+        recipe = AppConfig.load(self.cfg.path).tuning_profiles.get(slug) if self.cfg.path else None
+        if not isinstance(recipe, dict):
+            raise ValueError(f"No saved tuning profile for {slug!r} in config.json.")
+        return self.tune_model(slug, recipe)
 
     # ------------------------------------------------------------------ results
     def feedback(self, rid: str, verdict: str) -> dict[str, Any]:

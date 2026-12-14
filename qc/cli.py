@@ -30,6 +30,8 @@ from .config import AppConfig, ConfigError
 if TYPE_CHECKING:
     from flask import Flask
 
+    from .synthetic import CameraEffects
+
 
 def _setup_logging(cfg: AppConfig) -> Path:
     """Log file next to the models (data/logs/qc.log, 3 × 1 MB rotating) + console."""
@@ -72,7 +74,7 @@ def _cfg(args: argparse.Namespace) -> AppConfig:
         cfg.localization.work_width = int(args.work_width)
     if getattr(args, "detection_blur", None) is not None:
         cfg.localization.detection_blur = int(args.detection_blur)
-    if getattr(args, "lighting", None) and hasattr(cfg.camera, "sim_lighting"):
+    if getattr(args, "lighting", None):
         cfg.camera.sim_lighting = args.lighting
     return cfg
 
@@ -159,7 +161,11 @@ def cmd_archive(args: argparse.Namespace) -> int:
             parts = f"{s.get('inspected', '?')} parts, {s.get('nok', '?')} NOK"
             print(f"{a['file']:50s} {a['size_bytes'] / 1024:8.0f} KB  {parts}")
         return 0
-    info = qa.create_archive(cfg.storage.results_dir, cfg.storage.archive_dir, args.name or "batch")
+    try:
+        info = qa.create_archive(cfg.storage.results_dir, cfg.storage.archive_dir, args.name or "batch")
+    except qa.ArchiveError as e:  # e.g. "There are no results to archive." – a message, not a crash
+        print(e, file=sys.stderr)
+        return 1
     s = info["summary"]
     print(f"Archived: {Path(cfg.storage.archive_dir) / info['file']}  ({s['inspected']} parts, {s['nok']} NOK)")
     print("Results folder cleared.")
@@ -224,6 +230,13 @@ def cmd_benchmark(args: argparse.Namespace) -> None:
     print("Faster: smaller localization.work_width, rotation_search 'flip'/'off' for guided parts, fewer methods.")
 
 
+def _effects(args: argparse.Namespace) -> CameraEffects:
+    """Synthetic camera degradations from ``--motion-blur``, ``--defocus`` and ``--glare``."""
+    from .synthetic import CameraEffects
+
+    return CameraEffects(args.motion_blur, args.defocus, args.glare)
+
+
 def cmd_generate(args: argparse.Namespace) -> None:
     """``qc generate``: writes a synthetic test dataset (train/, test/ok, test/nok/<defect>)."""
     from .synthetic import generate_dataset
@@ -237,9 +250,7 @@ def cmd_generate(args: argparse.Namespace) -> None:
         args.n_defect,
         args.seed,
         args.any_angle,
-        args.motion_blur,
-        args.defocus,
-        args.glare,
+        _effects(args),
     )
     print(f"Dataset created: {out}")
 
@@ -266,9 +277,7 @@ def cmd_evaluate(args: argparse.Namespace) -> None:
                     n_per_defect=args.n_defect,
                     seed=args.seed,
                     any_angle=args.any_angle,
-                    motion_blur_px=args.motion_blur,
-                    defocus_sigma=args.defocus,
-                    glare_strength=args.glare,
+                    effects=_effects(args),
                 )
                 rows = E.evaluate(train, test, grid, cfg.localization)
                 md_parts.append(E.to_markdown(rows, title))
@@ -349,6 +358,11 @@ def main(argv: list[str] | None = None) -> int:
             help="localization Gaussian kernel; 0 disables pre-blur",
         )
 
+    def effect_args(sp: argparse.ArgumentParser) -> None:
+        sp.add_argument("--motion-blur", type=int, default=0, help="horizontal motion blur in px (0 = off)")
+        sp.add_argument("--defocus", type=float, default=0.0, help="Gaussian defocus sigma in px (0 = off)")
+        sp.add_argument("--glare", type=float, default=0.0, help="specular highlight strength (0 = off)")
+
     w = sub.add_parser("web", help="start the web UI")
     w.add_argument("--camera", help="sim | pi | usb:0 | folder:<path>")
     w.add_argument("--host", default="0.0.0.0")
@@ -395,9 +409,7 @@ def main(argv: list[str] | None = None) -> int:
     g.add_argument("--n-defect", type=int, default=5)
     g.add_argument("--seed", type=int, default=0)
     g.add_argument("--any-angle", action="store_true", help="parts in any rotation (0–360°)")
-    g.add_argument("--motion-blur", type=int, default=0, help="synthetic horizontal motion blur kernel in px (0 = off)")
-    g.add_argument("--defocus", type=float, default=0.0, help="synthetic Gaussian defocus sigma in px (0 = off)")
-    g.add_argument("--glare", type=float, default=0.0, help="synthetic specular highlight strength (0 = off)")
+    effect_args(g)
     g.set_defaults(func=cmd_generate)
 
     e = sub.add_parser("evaluate", help="compare methods × representations")
@@ -405,9 +417,7 @@ def main(argv: list[str] | None = None) -> int:
     e.add_argument("--lightings", default="front,back")
     e.add_argument("--part-types", default="A,B", help="comma-separated, from A,B,C,D")
     e.add_argument("--any-angle", action="store_true", help="parts in any rotation (0–360°)")
-    e.add_argument("--motion-blur", type=int, default=0, help="synthetic horizontal motion blur kernel in px (0 = off)")
-    e.add_argument("--defocus", type=float, default=0.0, help="synthetic Gaussian defocus sigma in px (0 = off)")
-    e.add_argument("--glare", type=float, default=0.0, help="synthetic specular highlight strength (0 = off)")
+    effect_args(e)
     e.add_argument("--n-good", type=int, default=40)
     e.add_argument("--n-defect", type=int, default=10)
     e.add_argument("--seed", type=int, default=0)

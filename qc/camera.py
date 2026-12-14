@@ -33,6 +33,17 @@ def read_image(path: str | Path) -> np.ndarray:
     return img
 
 
+def check_fps(fps: Any) -> float:
+    """``fps`` as a float; ValueError if it is no number or outside the range all cameras support (1–60)."""
+    try:
+        value = float(fps)
+    except (TypeError, ValueError):
+        raise ValueError("Camera FPS must be a number.") from None
+    if not 1.0 <= value <= 60.0:
+        raise ValueError("Camera FPS must be between 1 and 60.")
+    return value
+
+
 class CameraSource:
     """Base class: ``read()`` returns the next BGR image (or ``None``)."""
 
@@ -60,13 +71,6 @@ class CameraSource:
     def set_fps(self, fps: float) -> None:
         """Changes the target capture rate when the camera source supports it."""
         raise NotImplementedError
-
-    def set_fps(self, fps: float) -> None:
-        """Pi camera: update the frame-rate control without restarting the web UI."""
-        fps = float(fps)
-        if not 1.0 <= fps <= 60.0:
-            raise ValueError("Camera FPS must be between 1 and 60.")
-        self.cam.set_controls({"FrameRate": fps})
 
     def set_exposure(self, exposure_us: int, gain: float) -> None:
         """Fixed exposure time (µs) and analogue gain."""
@@ -187,6 +191,11 @@ class PiCameraSource(CameraSource):
         except Exception:
             w, h = self.cam.camera_properties.get("PixelArraySize", (0, 0))
             return 0, 0, w, h
+
+    def set_fps(self, fps: float) -> None:
+        """Pi camera: update the frame-rate control without restarting the web UI."""
+        fps = check_fps(fps)
+        self.cam.set_controls({"FrameRate": fps})
 
     def set_exposure(self, exposure_us: int, gain: float) -> None:
         """Pi camera: switches the automatic exposure off and sets exposure time and gain."""
@@ -366,9 +375,7 @@ class SimulatorSource(CameraSource):
 
     def set_fps(self, fps: float) -> None:
         """Simulator: frame pacing reads cfg.fps on every frame."""
-        fps = float(fps)
-        if not 1.0 <= fps <= 60.0:
-            raise ValueError("Camera FPS must be between 1 and 60.")
+        fps = check_fps(fps)
         self.cfg.fps = fps
 
     def set_exposure(self, exposure_us: int, gain: float) -> None:

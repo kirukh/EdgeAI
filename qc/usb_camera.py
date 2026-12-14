@@ -31,7 +31,7 @@ from typing import Any
 import cv2
 import numpy as np
 
-from .camera import CameraSource
+from .camera import check_fps, CameraSource
 from .config import CameraConfig
 
 EXPOSURE_UNIT_US = 100  # UVC "exposure_time_absolute" is given in units of 100 µs
@@ -126,7 +126,6 @@ class JpegWarningFilter:
     PATTERN = b"Corrupt JPEG data"
 
     def __init__(self) -> None:
-        self.dropped = 0
         self._out = os.dup(2)
         read_fd, write_fd = os.pipe()
         os.dup2(write_fd, 2)
@@ -141,9 +140,7 @@ class JpegWarningFilter:
                 buf += chunk
                 *lines, buf = buf.split(b"\n")
                 for line in lines:
-                    if self.PATTERN in line:
-                        self.dropped += 1
-                    else:
+                    if self.PATTERN not in line:
                         os.write(self._out, line + b"\n")
         finally:  # never leave stderr pointing at a pipe nobody reads
             os.dup2(self._out, 2)
@@ -211,9 +208,7 @@ class USBCameraSource(CameraSource):
 
     def set_fps(self, fps: float) -> None:
         """USB camera: request a new capture rate without restarting the web UI."""
-        fps = float(fps)
-        if not 1.0 <= fps <= 60.0:
-            raise ValueError("Camera FPS must be between 1 and 60.")
+        fps = check_fps(fps)
         self.cfg.fps = fps
         if self.is_device and not self.cap.set(cv2.CAP_PROP_FPS, fps):
             raise ValueError("The USB camera rejected the requested FPS.")

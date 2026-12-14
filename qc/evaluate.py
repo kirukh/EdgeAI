@@ -25,6 +25,7 @@ import numpy as np
 from .camera import IMAGE_EXT, read_image
 from .config import LocalizationConfig, MethodConfig
 from .model import QCModel, TrainingError
+from .synthetic import DEFECTS, CameraEffects, random_shot
 
 
 @dataclass
@@ -187,55 +188,15 @@ def synthetic_sets(
     n_per_defect: int = 10,
     seed: int = 0,
     any_angle: bool = False,
-    motion_blur_px: int = 0,
-    defocus_sigma: float = 0.0,
-    glare_strength: float = 0.0,
+    effects: CameraEffects | None = None,
 ) -> tuple[list[np.ndarray], list[tuple[np.ndarray, str]]]:
     """Synthetic training images (good parts) and labelled test images (``ok`` or the defect type)."""
-    from . import synthetic as S
-
     rng = np.random.default_rng(seed)
-    train = [
-        S.compose(
-            S.make_part(part_type, None, rng),
-            S.random_pose(rng, any_angle=any_angle),
-            lighting,
-            rng=rng,
-            motion_blur_px=motion_blur_px,
-            defocus_sigma=defocus_sigma,
-            glare_strength=glare_strength,
-        )
-        for _ in range(n_train)
-    ]
-    test = [
-        (
-            S.compose(
-                S.make_part(part_type, None, rng),
-                S.random_pose(rng, any_angle=any_angle),
-                lighting,
-                rng=rng,
-                motion_blur_px=motion_blur_px,
-                defocus_sigma=defocus_sigma,
-                glare_strength=glare_strength,
-            ),
-            "ok",
-        )
-        for _ in range(n_good)
-    ]
-    for d in S.DEFECTS:
-        test += [
-            (
-                S.compose(
-                    S.make_part(part_type, d, rng),
-                    S.random_pose(rng, any_angle=any_angle),
-                    lighting,
-                    rng=rng,
-                    motion_blur_px=motion_blur_px,
-                    defocus_sigma=defocus_sigma,
-                    glare_strength=glare_strength,
-                ),
-                d,
-            )
-            for _ in range(n_per_defect)
-        ]
+
+    def shot(defect: str | None) -> np.ndarray:
+        return random_shot(part_type, defect, lighting, rng, any_angle, effects)
+
+    train = [shot(None) for _ in range(n_train)]
+    test = [(shot(None), "ok") for _ in range(n_good)]
+    test += [(shot(d), d) for d in DEFECTS for _ in range(n_per_defect)]
     return train, test

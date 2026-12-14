@@ -373,6 +373,38 @@ def belt_background(size: tuple[int, int], lighting: str, rng: np.random.Generat
     return out
 
 
+@dataclass(frozen=True)
+class CameraEffects:
+    """Optional image degradations for robustness tests; all are off by default.
+
+    They model effects that commonly hide small defects on a production line:
+    motion blur, defocus and specular reflections on machined metal.
+    """
+
+    motion_blur_px: int = 0  # length of a horizontal motion-blur kernel (0 = off)
+    defocus_sigma: float = 0.0  # Gaussian defocus in px (0 = off)
+    glare_strength: float = 0.0  # brightness of a specular highlight on the part (0 = off)
+
+    def apply(
+        self, frame: np.ndarray, part_mask: np.ndarray | None, rng: np.random.Generator
+    ) -> np.ndarray:
+        """Returns ``frame`` (float, BGR) with the enabled effects applied."""
+        if self.defocus_sigma > 0:
+            frame = cv2.GaussianBlur(frame, (0, 0), float(self.defocus_sigma))
+        if self.motion_blur_px > 1:
+            k = int(self.motion_blur_px) | 1  # odd kernel length, so the blur stays centred
+            frame = cv2.filter2D(frame, -1, np.full((1, k), 1.0 / k, np.float32))
+        if self.glare_strength > 0 and part_mask is not None:
+            h, w = part_mask.shape
+            glare = np.zeros((h, w), np.float32)
+            centre = (int(rng.uniform(0.2, 0.8) * w), int(rng.uniform(0.2, 0.8) * h))
+            axes = (max(8, int(rng.uniform(0.04, 0.12) * w)), max(6, int(rng.uniform(0.03, 0.09) * h)))
+            cv2.ellipse(glare, centre, axes, rng.uniform(0, 180), 0, 360, 1.0, cv2.FILLED)
+            glare = cv2.GaussianBlur(glare, (0, 0), max(axes) / 3.0) * part_mask  # only on the part
+            frame = frame + np.clip(glare[:, :, None] * float(self.glare_strength), 0, 255)
+        return frame
+
+
 def compose(
     part: PartInstance | None,
     pose: tuple[float, float, float],
@@ -382,9 +414,7 @@ def compose(
     layers: Layers | None = None,
     background: np.ndarray | None = None,
     noise: np.ndarray | None = None,
-    motion_blur_px: int = 0,
-    defocus_sigma: float = 0.0,
-    glare_strength: float = 0.0,
+    effects: CameraEffects | None = None,
 ) -> np.ndarray:
     """Places the part (pose: cx, cy, angle in degrees) on the belt and simulates camera effects.
 
@@ -394,6 +424,7 @@ def compose(
     w, h = frame_size
     scale = w / 640.0
     frame = background.copy() if background is not None else belt_background(frame_size, lighting, rng)
+    part_mask = None
     if part is not None:
         layer, alpha, (lcx, lcy) = layers if layers is not None else render_layers(part, lighting, scale)
         cx, cy, ang = pose
@@ -403,35 +434,15 @@ def compose(
         lw = cv2.warpAffine(layer, M, (w, h), flags=cv2.INTER_LINEAR)
         aw = cv2.warpAffine(alpha, M, (w, h), flags=cv2.INTER_LINEAR)[:, :, None]
         frame = frame * (1 - aw) + lw * aw
+        part_mask = aw[:, :, 0]
 
     gain = rng.uniform(0.95, 1.05)  # small lighting fluctuation
     if noise is None:
         noise = rng.normal(0, 2.5, frame.shape).astype(np.float32)
     frame = frame * gain + noise
     frame = cv2.GaussianBlur(np.clip(frame, 0, 255), (0, 0), 0.6)
-    # Optional camera/line effects for robustness testing. Defaults are zero, so the normal
-    # simulator remains unchanged. These model effects that commonly limit small-defect visibility:
-    # motion blur, defocus and specular reflections on machined metal.
-    if defocus_sigma > 0:
-        frame = cv2.GaussianBlur(frame, (0, 0), float(defocus_sigma))
-    if motion_blur_px > 1:
-        k = int(motion_blur_px)
-        if k % 2 == 0:
-            k += 1
-        kernel = np.zeros((1, k), np.float32)
-        kernel[0] = 1.0 / k
-        frame = cv2.filter2D(frame, -1, kernel)
-    if glare_strength > 0 and part is not None:
-        # A soft, saturated highlight constrained to the part mask.
-        g = np.zeros((h, w), np.float32)
-        gx = int(rng.uniform(0.2, 0.8) * w)
-        gy = int(rng.uniform(0.2, 0.8) * h)
-        rx = max(8, int(rng.uniform(0.04, 0.12) * w))
-        ry = max(6, int(rng.uniform(0.03, 0.09) * h))
-        cv2.ellipse(g, (gx, gy), (rx, ry), rng.uniform(0, 180), 0, 360, 1.0, cv2.FILLED)
-        g = cv2.GaussianBlur(g, (0, 0), max(rx, ry) / 3.0)
-        g *= aw[:, :, 0]
-        frame += np.clip(g[:, :, None] * float(glare_strength), 0, 255)
+    if effects is not None:
+        frame = effects.apply(frame, part_mask, rng)
     out: np.ndarray = np.clip(frame, 0, 255).astype(np.uint8)
     return out
 
@@ -447,6 +458,19 @@ def random_pose(
     return (320 + rng.uniform(-jitter, jitter), 240 + rng.uniform(-jitter * 0.7, jitter * 0.7), ang)
 
 
+def random_shot(
+    part_type: str,
+    defect: str | None,
+    lighting: str,
+    rng: np.random.Generator,
+    any_angle: bool = False,
+    effects: CameraEffects | None = None,
+) -> np.ndarray:
+    """One camera image of a random part of ``part_type`` (``defect`` None = good part)."""
+    part = make_part(part_type, defect, rng)  # drawn before the pose: keeps seeded datasets unchanged
+    return compose(part, random_pose(rng, any_angle=any_angle), lighting, rng=rng, effects=effects)
+
+
 def generate_dataset(
     out_dir: str | Path,
     part_type: str = "A",
@@ -456,52 +480,22 @@ def generate_dataset(
     n_per_defect: int = 5,
     seed: int = 0,
     any_angle: bool = False,
-    motion_blur_px: int = 0,
-    defocus_sigma: float = 0.0,
-    glare_strength: float = 0.0,
+    effects: CameraEffects | None = None,
 ) -> Path:
     """Writes train/ (good parts only) and test/ok, test/nok/<defect> as PNG."""
     rng = np.random.default_rng(seed)
     out = Path(out_dir)
-    (out / "train").mkdir(parents=True, exist_ok=True)
-    (out / "test" / "ok").mkdir(parents=True, exist_ok=True)
+
+    def write(folder: Path, name: str, defect: str | None) -> None:
+        folder.mkdir(parents=True, exist_ok=True)
+        image = random_shot(part_type, defect, lighting, rng, any_angle, effects)
+        cv2.imwrite(str(folder / name), image)
+
     for i in range(n_train):
-        cv2.imwrite(
-            str(out / "train" / f"good_{i:03d}.png"),
-            compose(
-                make_part(part_type, None, rng),
-                random_pose(rng, any_angle=any_angle),
-                lighting,
-                rng=rng,
-                motion_blur_px=motion_blur_px,
-                defocus_sigma=defocus_sigma,
-                glare_strength=glare_strength,
-            ),
-        )
+        write(out / "train", f"good_{i:03d}.png", None)
     for i in range(n_test_good):
-        cv2.imwrite(
-            str(out / "test" / "ok" / f"good_{i:03d}.png"),
-            compose(
-                make_part(part_type, None, rng),
-                random_pose(rng, any_angle=any_angle),
-                lighting,
-                rng=rng,
-                motion_blur_px=motion_blur_px,
-                defocus_sigma=defocus_sigma,
-                glare_strength=glare_strength,
-            ),
-        )
+        write(out / "test" / "ok", f"good_{i:03d}.png", None)
     for d in DEFECTS:
-        (out / "test" / "nok" / d).mkdir(parents=True, exist_ok=True)
         for i in range(n_per_defect):
-            img = compose(
-                make_part(part_type, d, rng),
-                random_pose(rng, any_angle=any_angle),
-                lighting,
-                rng=rng,
-                motion_blur_px=motion_blur_px,
-                defocus_sigma=defocus_sigma,
-                glare_strength=glare_strength,
-            )
-            cv2.imwrite(str(out / "test" / "nok" / d / f"{d}_{i:03d}.png"), img)
+            write(out / "test" / "nok" / d, f"{d}_{i:03d}.png", d)
     return out

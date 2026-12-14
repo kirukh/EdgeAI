@@ -6,7 +6,7 @@ import numpy as np
 from conftest import shots, web_client
 
 from qc import synthetic as S
-from qc.config import LocalizationConfig, MethodConfig
+from qc.config import AppConfig, LocalizationConfig, MethodConfig
 from qc.model import QCModel
 
 
@@ -158,3 +158,35 @@ def test_belt_direction_can_be_switched_for_a_turned_camera(make_system, tmp_pat
     part = S.make_part("A", None, rng)
     fired = [y for y in range(-120, 620, 12) if trig.update(S.compose(part, (320, y, 90), "front", rng=rng))]
     assert len(fired) == 1 and abs(fired[0] - 240) < 30
+
+
+def test_tuning_lab_and_camera_fps(make_system, tmp_path):
+    s = make_system()
+    s.cfg.path = str(tmp_path / "config.json")  # settings are written back here
+    rng = np.random.default_rng(4)
+    QCModel.train("Plate", shots("A", "front", 6, rng), LocalizationConfig(), MethodConfig()).save(
+        s.cfg.storage.models_dir
+    )
+    c = web_client(s)
+    assert c.get("/api/models/Plate/tuning").status_code == 403  # setup only
+    h = _unlocked(c, s.cfg.ui.setup_pin)
+    c.post("/api/models/Plate/select")
+    assert c.get("/api/models/Plate/tuning", headers=h).json["tuning"]["method"]["diff_blur"] == 5
+
+    r = c.post("/api/models/Plate/tuning", json={"diff_blur": 3, "save_to_config": True}, headers=h).json
+    assert r["changed"] == ["diff_blur"] and r["saved"] and not r["rebuilt"]
+    assert s.model.method_cfg.diff_blur == 3  # active model changed live
+    assert AppConfig.load(s.cfg.path).tuning_profiles["Plate"]["diff_blur"] == 3  # and stored
+
+    r = c.post("/api/models/Plate/tuning", json={"diff_representation": "scharr"}, headers=h).json
+    assert r["rebuilt"] and r["tuning"]["version"] == 2  # learned data changed → retrained version
+    r = c.post("/api/models/Plate/tuning/config-reload", headers=h).json
+    assert r["tuning"]["method"]["diff_blur"] == 3
+
+    r = c.post("/api/models/Plate/tuning/experiment", json={"note": "run 1", "tp": 4}, headers=h).json
+    assert r["experiment"]["id"] == 1 and r["experiment"]["results"]["tp"] == 4
+    assert c.post("/api/models/Plate/tuning", json={"work_width": 960}, headers=h).status_code == 400
+
+    r = c.post("/api/camera-fps", json={"fps": 12, "save_to_config": True}, headers=h).json
+    assert r["saved"] and r["restarted"] and AppConfig.load(s.cfg.path).camera.fps == 12
+    assert c.post("/api/camera-fps", json={"fps": "fast"}, headers=h).status_code == 400

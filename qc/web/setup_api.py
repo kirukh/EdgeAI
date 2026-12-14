@@ -1,15 +1,17 @@
 """Setup level (PIN): sensitivity, training report, model updates (continuous improvement), delete
-models, focus assistant, counters, archives, simulator. Every route of this blueprint requires an
-unlocked setup session."""
+models, per-part tuning, focus assistant, counters, archives, simulator. Every route of this blueprint
+requires an unlocked setup session."""
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 
 from flask import Blueprint, abort, jsonify, request, send_file
 from flask.typing import ResponseReturnValue
 
 from .. import archive as qa
+from .. import tuning
 from ..learning import PENDING, LearningStore
 from ..model import QCModel
 from .operator_api import auth, body, ok, system
@@ -94,15 +96,10 @@ def belt_axis() -> ResponseReturnValue:
 
 @bp.post("/camera-fps")
 def camera_fps() -> ResponseReturnValue:
-    """Set the camera target FPS live; optionally save it to config.json."""
+    """Sets the camera's target FPS live; ``save_to_config`` also stores it in config.json."""
     d = body()
-    try:
-        fps = float(d.get("fps"))
-    except (TypeError, ValueError):
-        raise ValueError("FPS must be a number.") from None
-    save = bool(d.get("save_to_config"))
-    result = system().set_fps(fps, save)
-    return ok(fps=fps, **result)
+    result = system().set_fps(d.get("fps"), bool(d.get("save_to_config")))
+    return ok(fps=system().cfg.camera.fps, **result)
 
 
 @bp.post("/trigger-mode")
@@ -181,3 +178,42 @@ def sim() -> ResponseReturnValue:
         d.get("lighting"), float(rate) if rate is not None else None, d.get("part_type"), d.get("any_angle")
     )
     return ok()
+
+
+# ---------------------------------------------------------------- per-part tuning (Tuning Lab)
+def _experiments_dir() -> Path:
+    return Path(system().cfg.storage.models_dir).parent / "experiments"
+
+
+@bp.get("/models/<slug>/tuning")
+def tuning_get(slug: str) -> ResponseReturnValue:
+    """Tunable settings of a part type and its experiment log."""
+    model = system().get_model(slug)
+    return ok(tuning=tuning.payload(model), experiments=tuning.read_experiments(_experiments_dir(), slug))
+
+
+@bp.post("/models/<slug>/tuning")
+def tuning_set(slug: str) -> ResponseReturnValue:
+    """Changes settings of a part type; ``save_to_config`` also stores the recipe in config.json."""
+    values = body()
+    save = bool(values.pop("save_to_config", False))
+    model, retrained, changed = system().tune_model(slug, values, save)
+    return ok(tuning=tuning.payload(model), rebuilt=retrained, changed=changed, saved=save)
+
+
+@bp.post("/models/<slug>/tuning/config-reload")
+def tuning_config_reload(slug: str) -> ResponseReturnValue:
+    """Applies the recipe of the part type that is stored in config.json."""
+    model, retrained, changed = system().apply_saved_tuning(slug)
+    return ok(tuning=tuning.payload(model), rebuilt=retrained, changed=changed)
+
+
+@bp.post("/models/<slug>/tuning/experiment")
+def experiment_save(slug: str) -> ResponseReturnValue:
+    """Stores a measured test run (TP/TN/FP/FN, run time, note) with the current settings."""
+    d = body()
+    results = {key: d.get(key) for key in ("tp", "tn", "fp", "fn", "runtime_ms")}
+    results["comment"] = str(d.get("comment", "")).strip()[:500]
+    note = str(d.get("note", "")).strip()[:240]
+    rows = tuning.add_experiment(_experiments_dir(), system().get_model(slug), note, results)
+    return ok(experiment=rows[-1], experiments=rows)

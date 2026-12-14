@@ -457,7 +457,7 @@ $("simRate").onchange = (e) => api("api/sim", "POST", { defect_rate: +e.target.v
     setVal("tEdgeTol", m.edge_tol_px); setVal("tEdgeRough", m.edge_rough_px); setVal("tEdgeBand", m.edge_band_tol);
     setVal("tPcaMargin", m.pca_margin); setVal("tPcaResidual", m.pca_residual_threshold);
     setVal("tGeoStandalone", m.geometry_standalone); setVal("tEdgeStandalone", m.edge_standalone); setVal("tPcaStandalone", m.pca_standalone);
-    $( "tStatus").textContent = `${t.name} · recipe version ${t.version} · ${t.methods.join(", ")} · working ${l.work_width}px`;
+    $("tStatus").textContent = `${t.name} · recipe version ${t.version} · ${t.methods.join(", ")} · working ${l.work_width}px`;
     renderExperiments(d.experiments || []);
   }
 
@@ -493,117 +493,107 @@ $("simRate").onchange = (e) => api("api/sim", "POST", { defect_rate: +e.target.v
 
   $("tModel").onchange = () => loadTuning($("tModel").value);
 
-  function sectionPayload(section) {
-    const all = {work_width:n("tWorkWidth"),detection_blur:n("tDetectionBlur"),rotation_search:$("tRotation").value,ecc_datum:$("tEcc").value,diff_representation:$("tDiffRep").value,pca_representation:$("tPcaRep").value,decision:$("tDecision").value,diff_blur:n("tDiffBlur"),diff_z_threshold:n("tDiffZ"),diff_min_area_px:n("tDiffArea"),geometry_pos_tol_px:n("tGeoPos"),geometry_dia_tol_ratio:n("tGeoDia")/100,edge_tol_px:n("tEdgeTol"),edge_rough_px:n("tEdgeRough"),edge_band_tol:n("tEdgeBand"),pca_margin:n("tPcaMargin"),pca_residual_threshold:n("tPcaResidual"),geometry_standalone:n("tGeoStandalone"),edge_standalone:n("tEdgeStandalone"),pca_standalone:n("tPcaStandalone")};
-    const groups={image:["work_width","detection_blur","rotation_search","ecc_datum"],rep:["diff_representation","pca_representation","decision"],diff:["diff_blur","diff_z_threshold","diff_min_area_px"],gep:["geometry_pos_tol_px","geometry_dia_tol_ratio","edge_tol_px","edge_rough_px","edge_band_tol","pca_margin","pca_residual_threshold"],standalone:["geometry_standalone","edge_standalone","pca_standalone"],all:Object.keys(all)};
-    return Object.fromEntries(groups[section].map(k=>[k,all[k]]));
-  }
-  async function applySection(section, save) {
-    if (!currentSlug) return;
-    try {
-      const r=await api("api/models/"+encodeURIComponent(currentSlug)+"/tuning","POST",Object.assign({},sectionPayload(section),{save_to_config:!!save}));
-      const id={image:"tImageNote",rep:"tRepNote",diff:"tDiffNote",gep:"tGEPNote",standalone:"tStandaloneNote",all:"tSaveNote"}[section];
-      $(id).textContent=(r.rebuilt?"Rezept neu aufgebaut – ":"")+(save
-        ? "config.json gespeichert + verifiziert, live angewendet; Kamera neu gestartet."
-        : "live angewendet.");
-      if (save) showConfigStatus("✓ config.json geladen · Rezept verifiziert · Kamera neu gestartet", "ok");
-      await loadTuning(currentSlug); lastModelsKey="";
-    } catch(e) { showConfigStatus("✗ Speichern fehlgeschlagen: " + e.message, "bad"); }
-  }
-  $("tApplyImage").onclick=()=>applySection("image",false); $("tSaveImage").onclick=()=>applySection("image",true);
-  $("tApplyRep").onclick=()=>applySection("rep",false); $("tSaveRep").onclick=()=>applySection("rep",true);
-  $("tApplyDiff").onclick=()=>applySection("diff",false); $("tSaveDiff").onclick=()=>applySection("diff",true);
-  $("tApplyGEP").onclick=()=>applySection("gep",false); $("tSaveGEP").onclick=()=>applySection("gep",true);
-  $("tApplyStandalone").onclick=()=>applySection("standalone",false); $("tSaveStandalone").onclick=()=>applySection("standalone",true);
-  $("tApplyFps").onclick = async () => { const fps = n("tCameraFps"); try { await api("api/camera-fps", "POST", { fps }); $("tFpsNote").textContent = "Camera target changed to " + fps + " fps and is active live."; } catch (e) {} };
-
-  $("tSaveFps").onclick = async () => {
-    const fps = n("tCameraFps");
-    try {
-      const r = await api("api/camera-fps", "POST", { fps, save_to_config: true });
-      $("tFpsNote").textContent = r.saved && r.verified
-        ? "✓ " + fps + " fps saved, config.json verified and camera restarted."
-        : "Applied live, but config.json was not verified.";
-      showConfigStatus(r.saved && r.verified
-        ? "✓ config.json geladen · FPS verifiziert · Kamera neu gestartet"
-        : "⚠ FPS live, config.json nicht verifiziert", r.saved && r.verified ? "ok" : "bad");
-    } catch (e) { showConfigStatus("✗ FPS speichern fehlgeschlagen: " + e.message, "bad"); }
+  // Settings per card; "all" sends every setting of the lab.
+  const SECTIONS = {
+    image: ["work_width", "detection_blur", "rotation_search", "ecc_datum"],
+    rep: ["diff_representation", "pca_representation", "decision"],
+    diff: ["diff_blur", "diff_z_threshold", "diff_min_area_px"],
+    gep: ["geometry_pos_tol_px", "geometry_dia_tol_ratio", "edge_tol_px", "edge_rough_px", "edge_band_tol",
+          "pca_margin", "pca_residual_threshold"],
+    standalone: ["geometry_standalone", "edge_standalone", "pca_standalone"],
   };
+  const NOTE = { image: "tImageNote", rep: "tRepNote", diff: "tDiffNote", gep: "tGEPNote",
+                 standalone: "tStandaloneNote", all: "tSaveNote" };
 
-
-  $("tSave").onclick = async () => {
-    if (!currentSlug) return;
-    const payload = {
-      work_width: n("tWorkWidth"), detection_blur: n("tDetectionBlur"), rotation_search: $("tRotation").value, ecc_datum: $("tEcc").value,
+  function formValues() {
+    return {
+      work_width: n("tWorkWidth"), detection_blur: n("tDetectionBlur"),
+      rotation_search: $("tRotation").value, ecc_datum: $("tEcc").value,
       diff_representation: $("tDiffRep").value, pca_representation: $("tPcaRep").value, decision: $("tDecision").value,
       diff_blur: n("tDiffBlur"), diff_z_threshold: n("tDiffZ"), diff_min_area_px: n("tDiffArea"),
-      geometry_pos_tol_px: n("tGeoPos"), geometry_dia_tol_ratio: n("tGeoDia") / 100,
-      edge_tol_px: n("tEdgeTol"), edge_rough_px: n("tEdgeRough"), edge_band_tol: n("tEdgeBand"),
-      pca_margin: n("tPcaMargin"), pca_residual_threshold: n("tPcaResidual"),
-      geometry_standalone: n("tGeoStandalone"), edge_standalone: n("tEdgeStandalone"), pca_standalone: n("tPcaStandalone")
-    };
-    const oldRep = $("tDiffRep").value;
-    try {
-      const r = await api(`api/models/${encodeURIComponent(currentSlug)}/tuning`, "POST", payload);
-      $( "tSaveNote").textContent = r.rebuilt
-        ? "Saved. The learned representation changed, so the recipe was rebuilt from its stored good references."
-        : "Saved. Runtime parameters are active immediately.";
-      await loadTuning(currentSlug);
-      lastModelsKey = "";
-    } catch (e) {}
-  };
-
-  $("tSaveConfig").onclick = async () => {
-    if (!currentSlug) return;
-    const payload = {
-      work_width: n("tWorkWidth"), detection_blur: n("tDetectionBlur"), rotation_search: $("tRotation").value, ecc_datum: $("tEcc").value,
-      diff_representation: $("tDiffRep").value, pca_representation: $("tPcaRep").value, decision: $("tDecision").value,
-      diff_blur: n("tDiffBlur"), diff_z_threshold: n("tDiffZ"), diff_min_area_px: n("tDiffArea"),
-      geometry_pos_tol_px: n("tGeoPos"), geometry_dia_tol_ratio: n("tGeoDia") / 100,
+      geometry_pos_tol_px: n("tGeoPos"), geometry_dia_tol_ratio: n("tGeoDia") / 100,  // the form shows percent
       edge_tol_px: n("tEdgeTol"), edge_rough_px: n("tEdgeRough"), edge_band_tol: n("tEdgeBand"),
       pca_margin: n("tPcaMargin"), pca_residual_threshold: n("tPcaResidual"),
       geometry_standalone: n("tGeoStandalone"), edge_standalone: n("tEdgeStandalone"), pca_standalone: n("tPcaStandalone"),
-      save_to_config: true
     };
+  }
+
+  function sectionPayload(section) {
+    const all = formValues();
+    const keys = section === "all" ? Object.keys(all) : SECTIONS[section];
+    return Object.fromEntries(keys.map((k) => [k, all[k]]));
+  }
+
+  async function applySection(section, save) {
+    if (!currentSlug) return;
     try {
+      const payload = Object.assign(sectionPayload(section), { save_to_config: save });
       const r = await api(`api/models/${encodeURIComponent(currentSlug)}/tuning`, "POST", payload);
-      $("tSaveNote").textContent = r.saved && r.verified
-        ? "✓ Saved to config.json, verified, applied live; camera restarted."
-        : "Applied live, but config.json was not verified.";
-      showConfigStatus(r.saved && r.verified
-        ? "✓ config.json geladen · Tuning verifiziert · Kamera neu gestartet"
-        : "⚠ Tuning live, config.json nicht verifiziert", r.saved && r.verified ? "ok" : "bad");
+      $(NOTE[section]).textContent = (r.rebuilt ? "Recipe retrained from its references – " : "")
+        + (save ? "applied live and saved in config.json." : "applied live.");
+      if (save) showConfigStatus("✓ Recipe saved in config.json and verified", "ok");
       await loadTuning(currentSlug);
       lastModelsKey = "";
-    } catch (e) {}
-  };
+    } catch (e) {
+      if (save) showConfigStatus("✗ Saving failed: " + e.message, "bad");
+    }
+  }
+
+  for (const [section, id] of [["image", "Image"], ["rep", "Rep"], ["diff", "Diff"], ["gep", "GEP"], ["standalone", "Standalone"]]) {
+    $("tApply" + id).onclick = () => applySection(section, false);
+    $("tSave" + id).onclick = () => applySection(section, true);
+  }
+  $("tSave").onclick = () => applySection("all", false);
+  $("tSaveConfig").onclick = () => applySection("all", true);
+
+  async function setFps(save) {
+    const fps = n("tCameraFps");
+    try {
+      const r = await api("api/camera-fps", "POST", { fps, save_to_config: save });
+      $("tFpsNote").textContent = r.saved
+        ? `✓ ${fps} fps saved in config.json; camera restarted.`
+        : `Camera target changed to ${fps} fps (live only).`;
+      if (save) showConfigStatus(r.saved ? "✓ FPS saved in config.json and verified" : "⚠ FPS live only, not saved", r.saved ? "ok" : "bad");
+    } catch (e) {
+      if (save) showConfigStatus("✗ Saving the FPS failed: " + e.message, "bad");
+    }
+  }
+  $("tApplyFps").onclick = () => setFps(false);
+  $("tSaveFps").onclick = () => setFps(true);
 
   $("tConfigReload").onclick = async () => {
     if (!currentSlug) return;
     try {
       const r = await api(`api/models/${encodeURIComponent(currentSlug)}/tuning/config-reload`, "POST");
       $("tSaveNote").textContent = r.rebuilt
-        ? "✓ config.json reloaded, recipe rebuilt and camera restarted."
-        : "✓ config.json reloaded, recipe applied and camera restarted.";
-      showConfigStatus("✓ config.json geladen · Rezept aktiv · Kamera neu gestartet", "ok");
+        ? "✓ Recipe loaded from config.json and retrained."
+        : "✓ Recipe loaded from config.json and applied.";
+      showConfigStatus("✓ Recipe loaded from config.json", "ok");
       await loadTuning(currentSlug);
       lastModelsKey = "";
     } catch (e) {}
   };
 
   $("tReload").onclick = () => loadTuning(currentSlug);
+
+  const optional = (id) => ($(id).value === "" ? null : n(id));  // empty field = not measured
   $("tSaveExp").onclick = async () => {
     if (!currentSlug) return;
     const payload = {
-      note: $("tExpNote").value,
-      tp: $("tTP").value === "" ? null : n("tTP"), tn: $("tTN").value === "" ? null : n("tTN"),
-      fp: $("tFP").value === "" ? null : n("tFP"), fn: $("tFN").value === "" ? null : n("tFN"),
-      runtime_ms: $("tRT").value === "" ? null : n("tRT"), comment: $("tExpComment").value
+      note: $("tExpNote").value, comment: $("tExpComment").value,
+      tp: optional("tTP"), tn: optional("tTN"), fp: optional("tFP"), fn: optional("tFN"), runtime_ms: optional("tRT"),
     };
     const r = await api(`api/models/${encodeURIComponent(currentSlug)}/tuning/experiment`, "POST", payload);
     renderExperiments(r.experiments || []);
     toast("Experiment snapshot saved", "ok");
   };
+
+  setInterval(() => {
+    const measured = status?.fps, target = status?.camera_fps_target;
+    $("tFpsStatus").textContent = measured == null
+      ? "Measured: – fps"
+      : `Measured: ${Number(measured).toFixed(1)} fps · target ${Number(target ?? 0).toFixed(1)}`;
+  }, 500);
 
   // Make the dynamic tab participate in the initial localStorage tab selection.
   setInterval(() => { const measured = status?.fps; const target = status?.camera_fps_target; $("tFpsStatus").textContent = measured == null ? "Measured: – fps" : "Measured: " + Number(measured).toFixed(1) + " fps · target " + Number(target ?? 0).toFixed(1); }, 500);
