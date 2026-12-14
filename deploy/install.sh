@@ -138,10 +138,8 @@ PY
 
 echo "== 4/5 Configuration"
 if [ ! -f config.json ]; then
-  PRESET=config.pi3_imx219.json
-  [ $CAMERA = usb ] && PRESET=config.pi5_usb_c310.json
-  cp "$PRESET" config.json
-  echo "   preset: $PRESET"
+  cp config.example.json config.json
+  echo "   template: config.example.json"
   PIN=""
   if [ -t 0 ]; then
     read -r -p "   Choose a PIN for the setup area (digits, e.g. 4711; empty = random): " PIN || true

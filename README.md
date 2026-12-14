@@ -192,12 +192,12 @@ Settings: `config.json → "learning"` (`enabled`, `update_after` – 0 = only w
 ## Evaluation: which combination works?
 
 ```bash
-qc evaluate --synthetic --md docs/evaluation_synthetic.md
+qc evaluate --synthetic --md evaluation_synthetic.md
 qc evaluate --train images/good --test images/test    # own photos: test/ok, test/nok/<defect_type>
 ```
 
-On synthetic data (15 training images, 40 good + 80 defective parts per scenario, full table in
-[`docs/evaluation_synthetic.md`](docs/evaluation_synthetic.md)) the combination `geometry + diff[norm] + pca[edges]`
+On synthetic data (15 training images, 40 good + 80 defective parts per scenario, full table from
+`qc evaluate --synthetic --md …`) the combination `geometry + diff[norm] + pca[edges]`
 detects all 8 defect types under front light with 0 % false alarms; each single method covers only part of them.
 Photometric normalisation beats raw grayscale (98 % vs. 82 %). Backlight gives very clean hole contours but makes
 surface defects invisible.
@@ -341,7 +341,7 @@ The log file `data/logs/qc.log` is written in every case.
 
 ### Raspberry Pi 3 Model B + Camera Module v2 (IMX219)
 
-| Setting (`config.pi3_imx219.json`) | Value | Why |
+| Recommended setting in `config.json` | Value | Why |
 |---|---|---|
 | `camera.sensor_mode` | `[1640, 1232]` | 2×2-binned readout of the **full** sensor. Without it libcamera may pick 1920×1080, which on the IMX219 is a **crop** of the image centre. |
 | `camera.width/height` | 640 × 480 | The camera's ISP scales to the working resolution for free. |
@@ -358,7 +358,7 @@ belt speed constant between teach-in and inspection; run the browser on another 
 
 Install with `bash deploy/install.sh --usb` (no picamera2; installs `v4l-utils` for the camera controls).
 
-| Setting (`config.pi5_usb_c310.json`) | Value | Why |
+| Recommended setting in `config.json` | Value | Why |
 |---|---|---|
 | `camera.source` | `usb:0` | `/dev/video0` – which number: `v4l2-ctl --list-devices` (the entry *UVC Camera*) |
 | `camera.usb_capture`, `usb_format` | `[1280, 960]`, `MJPG` | The C310's full 4:3 frame; MJPG for the full frame rate (YUYV is uncompressed and slow at this size). |

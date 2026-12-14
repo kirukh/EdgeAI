@@ -61,11 +61,9 @@ bash deploy/install.sh --no-autostart          # Camera Module on the camera con
 ```
 `unknown option --usb`: the folder holds an older version – `git checkout claude/dazzling-rubin-ww9wch` (section 2).
 
-**USB camera:** `--usb` installs the camera tools `v4l-utils` instead of `picamera2` and uses the preset
-`config.pi5_usb_c310.json` (camera `usb:0`, uncompressed YUYV at the full 1280 × 960 with 7.5 fps, camera
-sharpening off, 50 Hz, fixed white balance, flicker-free exposure, stop-and-go capture mode with 8 averaged images,
-LCD display on). Accuracy before speed: for a continuous belt choose MJPG and 30 fps instead
-(`"usb_format": "MJPG", "fps": 30`). Which number the camera has is shown by
+**USB camera:** `--usb` installs the camera tools `v4l-utils` instead of `picamera2` and creates `config.json`
+from `config.example.json` (camera `usb:0`). Recommended values for the Raspberry Pi 5 + Logitech C310 are listed in
+the README (section *Raspberry Pi 5 + USB camera*); enter them in `config.json`. Which number the camera has is shown by
 `v4l2-ctl --list-devices` (entry *UVC Camera*, `/dev/video0` → `usb:0`); enter another number in `config.json`
 under `"camera": {"source": …}`.
 
@@ -79,7 +77,7 @@ What you see (roughly):
    keeping the system NumPy 2.2.4
 == 4/5 Configuration
    Choose a PIN for the setup area (digits, e.g. 4711; empty = random): ____
-   preset: config.pi5_usb_c310.json
+   template: config.example.json
    config.json created – setup PIN: 4711
    config.json is valid
 == Done (no autostart). Start by hand: …
@@ -209,8 +207,8 @@ cd ~/EdgeAI
 git pull                                                     # models, results, config.json and .venv stay
 bash deploy/install.sh --usb --no-autostart                  # adds what the new version needs
 ```
-A new setting of the preset (e.g. the LCD) is not copied into an existing `config.json` – add it by hand, or
-`cp config.pi5_usb_c310.json config.json` (then choose the PIN in `config.json` again).
+A new setting (e.g. the LCD) is not copied into an existing `config.json` – add it by hand, or
+`cp config.example.json config.json` (then choose the PIN in `config.json` again).
 
 **Never delete the folder `~/EdgeAI/data`** – it holds the taught part types (`data/models`) and the results.
 
@@ -243,7 +241,7 @@ cd ~/EdgeAI
 python3 -m venv --system-site-packages .venv        # environment that sees the system's camera library
 .venv/bin/pip install --upgrade pip
 .venv/bin/pip install -e . "numpy==$(python3 -c 'import numpy; print(numpy.__version__)')"   # keep the system NumPy
-cp config.pi5_usb_c310.json config.json             # or config.pi3_imx219.json; then change "setup_pin"
+cp config.example.json config.json                  # then change "setup_pin" and the camera settings
 .venv/bin/qc web
 ```
 On a laptop without a camera: `bash deploy/install.sh --no-camera` and then `.venv/bin/qc web --camera sim`

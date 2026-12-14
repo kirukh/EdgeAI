@@ -358,8 +358,7 @@ def test_csrf_and_security_headers(make_system):
 
 # ------------------------------------------------------------------ config + compatibility
 def test_config_validation_reports_typos_and_bad_values():
-    for f in ("config.example.json", "config.pi3_imx219.json", "config.pi5_usb_c310.json"):
-        AppConfig.load(f)  # shipped files are valid
+    AppConfig.load("config.example.json")  # shipped file is valid
     with pytest.raises(ConfigError, match="exposure"):
         AppConfig.from_dict({"camera": {"exposure": 3000}})  # typo of exposure_us
     with pytest.raises(ConfigError, match=r"trigger\.axis"):
