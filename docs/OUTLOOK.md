@@ -35,7 +35,7 @@ Without this, every other improvement is guesswork.
 |---|---|---|---|
 | 2.1 | **Build a labelled image set** from the real set-up: 15–30 good parts for teaching, plus test parts sorted as `test/ok` and `test/nok/<defect type>`. Include *borderline* defects (slightly shifted hole, small burr, fine scratch), not only obvious ones. | M | A dataset that stays useful for every later change. |
 | 2.2 | **Measure** with `qc evaluate --train <good> --test <test> --md result.md`: detection rate per defect type, false-alarm rate, time per part. | S | The first honest numbers for the README and a report. |
-| 2.3 | **Analyse the errors**: for every missed defect and every false alarm, look at the detail view and find the cause (light, alignment, tolerance, method). Write the findings into the Tuning Lab experiment log. | M | A list of the real weak points, which decides what to work on next. |
+| 2.3 | **Analyse the errors**: for every missed defect and every false alarm, look at the detail view and find the cause (light, alignment, tolerance, method). Tune the part's recipe in the Tuning Lab and record every run in its experiment log. | M | A list of the real weak points, which decides what to work on next. |
 | 2.4 | **Repeatability**: run the same part through 20 times. The same part must always get the same result, and its measured values should scatter only a little. | S | The measuring uncertainty of the system, needed for any tolerance in mm. |
 | 2.5 | **Compare with a reference measurement** (calliper, measuring microscope) for hole positions and diameters in mm. | M | Shows whether the calibration and the mm values are correct. |
 
@@ -54,6 +54,7 @@ whether the system is fit for a given tolerance.
 | 3.4 | **Security for a shared network**: user accounts with roles (operator / technician), HTTPS via a reverse proxy (e.g. Caddy or nginx), log of who changed what. | M | Today the operator level has no login and the server speaks plain HTTP (see README, *Security*). |
 | 3.5 | **Long-run test**: let the system run for several days (simulator or real belt) and watch memory, disk space (`data/`), log rotation and the database size. Add a clean-up of old results. | S–M | Problems that only show up after days, not in the tests. |
 | 3.6 | **Backup and restore** of `data/models`, the calibration and `config.json` (e.g. one button that writes a ZIP). | S | Moving to a new Pi or SD card without teaching everything in again. |
+| 3.7 | **Speed on a Pi 3**: most of the time is spent in the alignment. Measure with `qc benchmark`; `localization.rotation_search: "flip"` is the big lever when parts arrive roughly oriented. | S | Higher belt speed without new hardware. |
 
 ---
 

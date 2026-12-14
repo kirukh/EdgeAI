@@ -244,8 +244,7 @@ Photometric normalisation beats raw grayscale (98 % vs. 82 %). Backlight gives v
 surface defects invisible.
 
 > **Important:** the synthetic defects are pronounced and self-modelled. The 100 % values only show that the
-> pipeline works, not how well it performs on real parts. Repeat the evaluation with real photos, including
-> borderline defects: small offsets, slightly wrong diameters, fine scratches.
+> pipeline works, not how well it performs on real parts. How to measure that: [outlook, section 2](docs/OUTLOOK.md#2-priority-1--validate-on-real-parts).
 
 ## Teaching a new part type
 
@@ -435,7 +434,7 @@ it).
 
 **Known limits (by design for a student project):** the operator level has no login and the server speaks plain
 HTTP – anyone on the same network can start/stop the inspection or teach in a part. Run it on an isolated network
-(or set `QC_TOKEN`); for production use, add HTTPS (reverse proxy) and user accounts.
+(or set `QC_TOKEN`). What production use would need: [outlook, section 3](docs/OUTLOOK.md#3-priority-2--ready-for-a-real-production-line).
 
 ## Robustness
 
